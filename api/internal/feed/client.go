@@ -207,8 +207,13 @@ func unwrap(data []byte, key string) ([]byte, bool, error) {
 }
 
 // waitTurn blocks until MinInterval has passed since the previous request
-// was actually sent, then records this send. Callers queue on the turn
+// was admitted, then records this admission. Callers queue on the turn
 // semaphore, so one that gives up (ctx done) while waiting takes no slot.
+//
+// The spacing is between admissions, not wire sends: a goroutine paused
+// between waitTurn and http.Do could send closer than MinInterval to the
+// next one. That is fine for a politeness limit, and holding the semaphore
+// through Do would serialize requests on the feed's response time.
 func (c *Client) waitTurn(ctx context.Context) error {
 	select {
 	case c.turn <- struct{}{}:

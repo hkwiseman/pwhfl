@@ -49,7 +49,9 @@ fetch() {
   tmp="$(mktemp "${out}.XXXXXX")"
   # Remove the temp file even if the script is interrupted, since it may
   # hold an unredacted response.
-  trap 'rm -f "$tmp"' EXIT INT TERM
+  trap 'rm -f "$tmp"' EXIT
+  trap 'rm -f "$tmp"; exit 130' INT
+  trap 'rm -f "$tmp"; exit 143' TERM
   if curl --fail --silent --show-error --max-time 30 \
     --user-agent "feed-client/1.0" \
     "${base}?${query}&${common}" |
