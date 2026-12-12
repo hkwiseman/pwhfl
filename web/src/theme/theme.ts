@@ -29,9 +29,15 @@ function deviceTheme(): Theme {
   return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light'
 }
 
-/** The mode actually showing: the saved choice, else the device setting. */
+/**
+ * The mode this page is showing. A pinned mode lives on <html> (set by
+ * theme-init.js from storage, or by setTheme), so we read it from there
+ * rather than from storage: a save can fail, and another tab can change
+ * storage without changing this page. Without a pin, the device setting.
+ */
 export function currentTheme(): Theme {
-  return savedTheme() ?? deviceTheme()
+  const pinned = document.documentElement.dataset.theme
+  return pinned === 'light' || pinned === 'dark' ? pinned : deviceTheme()
 }
 
 /** Pin a mode, remember it, and tell subscribers. */
