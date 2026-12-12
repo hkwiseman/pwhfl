@@ -24,5 +24,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     restoreMocks: true,
+    // Tests normally see CSS files as empty. tokens.test.ts reads tokens.css
+    // as text (?raw) to check color contrast, so let that one file through.
+    css: { include: [/tokens\.css/] },
   },
 })

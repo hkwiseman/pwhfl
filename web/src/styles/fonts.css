@@ -1,0 +1,37 @@
+/*
+ * Lato, self-hosted. See src/fonts/README.md for where these files came
+ * from and how they were trimmed. font-display: swap shows text in the
+ * fallback font right away and switches when Lato arrives, so text is never
+ * invisible while the font loads.
+ */
+@font-face {
+  font-family: Lato;
+  src: url('../fonts/lato-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Lato;
+  src: url('../fonts/lato-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Lato;
+  src: url('../fonts/lato-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Lato;
+  src: url('../fonts/lato-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
