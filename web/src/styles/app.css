@@ -1,0 +1,105 @@
+/*
+ * Styles for the current placeholder page. The header, phone tab bar and
+ * page shell are replaced in the next design PR (PWH-11).
+ */
+.site-header,
+main,
+.site-footer {
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: none;
+  background: var(--color-bar);
+  color: var(--color-text-on-bar);
+  padding-block: var(--space-3);
+}
+
+.site-title {
+  margin: 0;
+  font-weight: var(--weight-bold);
+  font-size: 1.25rem;
+}
+
+.theme-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-target);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-on-bar);
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+/* The accent ring would vanish on the indigo bar in light mode. */
+.site-header :focus-visible {
+  outline-color: var(--color-text-on-bar);
+}
+
+main {
+  padding-block: var(--space-5) var(--space-7);
+}
+
+/* Hide the ring when main is focused by a mouse click, but keep it when a
+   keyboard user arrives via the skip link. */
+main:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.site-footer {
+  border-top: 1px solid var(--color-line);
+  padding-block: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Status list: label and value side by side. */
+.status-list {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+}
+
+.status-list dt {
+  font-weight: var(--weight-bold);
+}
+
+.status-list dd {
+  margin: 0;
+}
+
+/* Status is shown by text as well as color, so color is never the only cue. */
+.status-good {
+  color: var(--color-gain);
+}
+
+.status-bad {
+  color: var(--color-loss);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -3rem;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
