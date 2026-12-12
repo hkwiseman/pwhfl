@@ -16,7 +16,8 @@ docker compose up --build
 ```
 
 Then open <http://localhost:5173>. The page shows a **System status** box
-that reads _API: Up_ and _Database: Up_ once everything is running.
+that reads _API: Up_ and _Database: Up_ once everything is running. It
+checks again every 15 seconds, so it catches up if the API was still starting.
 
 | Service | URL                              | What it is                      |
 | ------- | -------------------------------- | ------------------------------- |
@@ -28,7 +29,16 @@ All ports are bound to `127.0.0.1`, so nothing is exposed to your network.
 Edits under `web/src` reload in the browser. After changing Go code, rebuild
 the API with `docker compose up --build api`.
 
-To wipe the local database and start over: `docker compose down -v`.
+After `web/package.json` or `web/package-lock.json` changes (for example
+when you pull someone's dependency update), refresh the web container's
+installed packages with:
+
+```sh
+docker compose up --build --renew-anon-volumes web
+```
+
+That replaces only the web container's `node_modules`; your database is
+kept. To wipe the local database and start over: `docker compose down -v`.
 
 ## How a request flows
 
@@ -74,7 +84,7 @@ role, so the frontend code doesn't change.
 
 ## Running checks without Docker
 
-You need Go 1.27.5+ and Node 22.12+ (CI uses Node 26).
+You need Go 1.27.5+ and Node 22.22.2+, 24.15+ or 26+ (CI uses Node 26).
 
 ```sh
 # API
@@ -86,12 +96,12 @@ go vet ./...
 TEST_DATABASE_URL='postgres://pwhfl:pwhfl@localhost:5432/pwhfl?sslmode=disable' go test ./internal/db/
 
 # Web
-cd web
+cd ../web
 npm ci
 npm test           # Vitest
 npm run lint       # ESLint
 npm run typecheck  # TypeScript
-npm run dev        # Vite on :5173, expects the API on :8080
+npm run dev        # Vite on localhost:5173, expects the API on :8080
 ```
 
 ## Database migrations

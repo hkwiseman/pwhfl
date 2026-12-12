@@ -11,6 +11,7 @@ RUN npm ci
 FROM deps AS dev
 COPY . .
 EXPOSE 5173
+ENV VITE_HOST=0.0.0.0
 CMD ["npm", "run", "dev"]
 
 # ---- build: static files in /app/dist ----

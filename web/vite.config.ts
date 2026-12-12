@@ -10,7 +10,10 @@ const apiTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:8080'
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true,
+    // Only reachable from this machine by default. The container passes
+    // --host so Docker can publish the port (still bound to 127.0.0.1 in
+    // compose.yaml).
+    host: process.env.VITE_HOST ?? 'localhost',
     port: 5173,
     strictPort: true,
     proxy: {

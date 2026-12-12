@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { HealthStatus } from './HealthStatus'
+import { HealthStatus, REFRESH_MS } from './HealthStatus'
 
 function mockFetch(impl: () => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn(impl))
@@ -41,5 +41,26 @@ describe('HealthStatus', () => {
     mockFetch(() => new Promise(() => {}))
     render(<HealthStatus />)
     expect(screen.getByRole('region', { name: 'System status' })).toBeInTheDocument()
+  })
+
+  it('checks again later, so an early failure does not stick', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchFn = vi
+        .fn()
+        .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+        .mockImplementation(() => json(200, { status: 'ok', database: 'ok' }))
+      vi.stubGlobal('fetch', fetchFn)
+      render(<HealthStatus />)
+
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByRole('status')).toHaveTextContent('The API is not responding.')
+
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+      expect(screen.getByText('Database').nextElementSibling).toHaveTextContent('Up')
+      expect(fetchFn).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

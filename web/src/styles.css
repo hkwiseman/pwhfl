@@ -55,7 +55,9 @@ main {
   padding-block: 1.5rem 3rem;
 }
 
-main:focus {
+/* Hide the ring when main is focused by a mouse click, but keep it when a
+   keyboard user arrives via the skip link. */
+main:focus:not(:focus-visible) {
   outline: none;
 }
 

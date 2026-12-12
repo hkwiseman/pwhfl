@@ -5,18 +5,28 @@ type State = { kind: 'loading' } | HealthResult
 
 const LABELS = { ok: 'Up', unavailable: 'Down' } as const
 
+/** How often to re-check, so a failure at startup doesn't stick around. */
+export const REFRESH_MS = 15_000
+
 /** Shows whether the API and the database are reachable. */
 export function HealthStatus() {
   const [state, setState] = useState<State>({ kind: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchHealth(controller.signal)
-      .then(setState)
-      .catch(() => {
-        // Only an abort reaches here, when the component unmounts.
-      })
-    return () => controller.abort()
+    const check = () => {
+      fetchHealth(controller.signal)
+        .then(setState)
+        .catch(() => {
+          // Only an abort reaches here, when the component unmounts.
+        })
+    }
+    check()
+    const timer = setInterval(check, REFRESH_MS)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
   }, [])
 
   return (
