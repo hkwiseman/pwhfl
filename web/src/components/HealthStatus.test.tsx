@@ -64,6 +64,29 @@ describe('HealthStatus', () => {
     }
   })
 
+  it('stops checking once it is removed from the page', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveFirst: (r: Response) => void = () => {}
+      const fetchFn = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<Response>((resolve) => (resolveFirst = resolve)))
+        .mockImplementation(() => json(200, { status: 'ok', database: 'ok' }))
+      vi.stubGlobal('fetch', fetchFn)
+      const { unmount } = render(<HealthStatus />)
+
+      unmount()
+      // The in-flight request finishes after unmount; nothing should follow.
+      await act(async () => {
+        resolveFirst(new Response(JSON.stringify({ status: 'ok', database: 'ok' }), { status: 200 }))
+      })
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS * 3))
+      expect(fetchFn).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('never starts a new check while one is still running', async () => {
     vi.useFakeTimers()
     try {

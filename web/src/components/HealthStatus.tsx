@@ -21,11 +21,15 @@ export function HealthStatus() {
     // fetchHealth gives up after a few seconds, so a hung request can't stall
     // the loop either.
     const check = async () => {
+      let result: HealthResult
       try {
-        setState(await fetchHealth(controller.signal))
+        result = await fetchHealth(controller.signal)
       } catch {
         return // Only an abort reaches here, when the component unmounts.
       }
+      // Belt and braces: never touch state or start a timer after unmount.
+      if (controller.signal.aborted) return
+      setState(result)
       timer = setTimeout(check, REFRESH_MS)
     }
     void check()

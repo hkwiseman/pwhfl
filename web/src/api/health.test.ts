@@ -98,6 +98,26 @@ describe('fetchHealth', () => {
     await expect(pending).rejects.toThrow()
   })
 
+  it('throws when the caller cancels while the body is being read', async () => {
+    const controller = new AbortController()
+    const res = new Response('{}', { status: 200 })
+    vi.spyOn(res, 'json').mockImplementation(() => {
+      controller.abort()
+      return Promise.reject(new DOMException('aborted', 'AbortError'))
+    })
+    const fetchFn = vi.fn().mockResolvedValue(res)
+    await expect(fetchHealth(controller.signal, fetchFn)).rejects.toThrow()
+  })
+
+  it('reports unreachable when the body takes too long to arrive', async () => {
+    const res = new Response('{}', { status: 200 })
+    vi.spyOn(res, 'json').mockImplementation(
+      () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('timed out')), 50)),
+    )
+    const fetchFn = vi.fn().mockResolvedValue(res)
+    await expect(fetchHealth(undefined, fetchFn, 10)).resolves.toEqual({ kind: 'unreachable' })
+  })
+
   it('reports invalid when the JSON has the wrong shape', async () => {
     const fetchFn = vi.fn().mockResolvedValue(jsonResponse(200, { healthy: true }))
     await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'invalid' })

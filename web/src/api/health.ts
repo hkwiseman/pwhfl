@@ -59,7 +59,10 @@ export async function fetchHealth(
   let body: unknown
   try {
     body = await res.json()
-  } catch {
+  } catch (err) {
+    // The signal also cancels reading the body, so tell the cases apart.
+    if (signal?.aborted) throw err
+    if (timeout.aborted) return { kind: 'unreachable' }
     return { kind: 'invalid' }
   }
   const health = parseHealth(body)
