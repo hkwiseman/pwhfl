@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -199,3 +201,54 @@ func TestContextCancelStopsWaiting(t *testing.T) {
 
 // fixtureBytes is fixture for use inside handlers.
 func fixtureBytes(t *testing.T, name string) []byte { return fixture(t, name) }
+
+func TestCanceledCallsDoNotHoldSlots(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(fixtureBytes(t, "seasons.json"))
+	}, func(cfg *Config) { cfg.MinInterval = 200 * time.Millisecond })
+	if _, err := c.Seasons(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Many callers give up while waiting for their turn...
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 50 {
+		if _, err := c.Seasons(canceled); !errors.Is(err, context.Canceled) {
+			t.Fatalf("want canceled, got %v", err)
+		}
+	}
+	// ...and the next live call waits only for the one real request before it.
+	start := time.Now()
+	if _, err := c.Seasons(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(start); waited > time.Second {
+		t.Errorf("live call waited %v; canceled calls held slots", waited)
+	}
+}
+
+func TestConcurrentSendsAreSpaced(t *testing.T) {
+	var mu sync.Mutex
+	var times []time.Time
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		times = append(times, time.Now())
+		mu.Unlock()
+		_, _ = w.Write(fixtureBytes(t, "seasons.json"))
+	}, func(cfg *Config) { cfg.MinInterval = 50 * time.Millisecond })
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := c.Seasons(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+	for i := 1; i < len(times); i++ {
+		if gap := times[i].Sub(times[i-1]); gap < 40*time.Millisecond {
+			t.Errorf("sends %d and %d only %v apart", i-1, i, gap)
+		}
+	}
+}

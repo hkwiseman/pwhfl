@@ -118,6 +118,11 @@ func (a *auditor) walkStruct(endpoint string, obj map[string]any, t reflect.Type
 			}
 			continue
 		}
+		if val == nil && isPlainStruct(f.Type) && f.Tag.Get("feed") != "optional" {
+			// null where we need an object decodes to all zeros, so say so.
+			a.report("null", endpoint, child)
+			continue
+		}
 		if !isLeaf(f.Type) {
 			a.walk(endpoint, val, f.Type, child)
 		}
@@ -132,6 +137,15 @@ func (a *auditor) walkStruct(endpoint string, obj map[string]any, t reflect.Type
 	for _, k := range unknown {
 		a.report("unknown", endpoint, path+"."+k)
 	}
+}
+
+// isPlainStruct reports whether t is a struct that isn't a wrapper like
+// objOrEmpty (which accepts null on purpose).
+func isPlainStruct(t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct && !t.Implements(wrapperType)
 }
 
 // isLeaf reports whether t is decoded as a single value: a basic type, a

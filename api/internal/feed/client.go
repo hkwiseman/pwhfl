@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -54,8 +53,10 @@ type Client struct {
 	http  *http.Client
 	audit *auditor
 
-	mu   sync.Mutex
-	next time.Time // earliest time the next request may start
+	// turn is a one-slot semaphore: whoever holds it is the next to send.
+	// lastSend is only touched while holding turn.
+	turn     chan struct{}
+	lastSend time.Time
 }
 
 // New checks cfg, fills in defaults and returns a Client.
@@ -92,7 +93,10 @@ func New(cfg Config) (*Client, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: cfg.Timeout}
 	}
-	return &Client{cfg: cfg, base: base, http: hc, audit: &auditor{logger: cfg.Logger}}, nil
+	return &Client{
+		cfg: cfg, base: base, http: hc, audit: &auditor{logger: cfg.Logger},
+		turn: make(chan struct{}, 1),
+	}, nil
 }
 
 // get requests the feed with params (plus key, client_code and the fixed
@@ -188,17 +192,20 @@ func unwrap(data []byte) ([]byte, bool, error) {
 }
 
 // waitTurn blocks until MinInterval has passed since the previous request
-// started, so we never send more than one request per MinInterval.
+// was actually sent, then records this send. Callers queue on the turn
+// semaphore, so one that gives up (ctx done) while waiting takes no slot.
 func (c *Client) waitTurn(ctx context.Context) error {
-	c.mu.Lock()
-	now := time.Now()
-	start := c.next
-	if start.Before(now) {
-		start = now
+	select {
+	case c.turn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	c.next = start.Add(c.cfg.MinInterval)
-	c.mu.Unlock()
-	return sleep(ctx, time.Until(start))
+	defer func() { <-c.turn }()
+	if err := sleep(ctx, time.Until(c.lastSend.Add(c.cfg.MinInterval))); err != nil {
+		return err
+	}
+	c.lastSend = time.Now()
+	return nil
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

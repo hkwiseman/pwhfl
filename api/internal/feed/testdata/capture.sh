@@ -27,12 +27,21 @@ base="${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}"
 common="key=${PWHL_FEED_KEY}&client_code=pwhl&site_id=0&lang=en&fmt=json"
 
 fetch() {
-  local out="$1" query="$2"
+  local out="$1" query="$2" tmp
   echo "-> $out"
-  curl --fail --silent --show-error --max-time 30 \
+  # Write to a temp file and only replace the fixture once the whole
+  # download succeeded, so a failed fetch never leaves a broken fixture.
+  tmp="$(mktemp "${out}.XXXXXX")"
+  if curl --fail --silent --show-error --max-time 30 \
     --user-agent "feed-client/1.0" \
     "${base}?${query}&${common}" |
-    sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$out"
+    sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$tmp"; then
+    mv "$tmp" "$out"
+  else
+    rm -f "$tmp"
+    echo "failed: $out (left unchanged)" >&2
+    exit 1
+  fi
   sleep 1 # be polite: about one request a second
 }
 

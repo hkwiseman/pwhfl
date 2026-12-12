@@ -62,3 +62,13 @@ func assertLogged(t *testing.T, rec *logRecorder, parts ...string) {
 	}
 	t.Errorf("no log line containing %q; got %q", parts, rec.lines())
 }
+
+func TestAuditLogsNullObject(t *testing.T) {
+	a, rec := newTestAuditor()
+	seasons, err := parseSeasons(a, []byte(`{"SiteKit":null}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "seasons", len(seasons), 0)
+	assertLogged(t, rec, "null field", "path=SiteKit")
+}
