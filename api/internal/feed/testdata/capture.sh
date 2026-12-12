@@ -30,19 +30,33 @@ if [[ "$base" != https://* ]]; then
 fi
 common="key=${PWHL_FEED_KEY}&client_code=pwhl&site_id=0&lang=en&fmt=json"
 
+# looks_like_json reports whether a file's first non-whitespace character
+# opens JSON or the feed's ( wrapper. sed reads the file itself, so there is
+# no pipe to break under pipefail.
+looks_like_json() {
+  local first
+  first="$(LC_ALL=C sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/^\(.\).*/\1/p;q;}' "$1")"
+  [[ "$first" == "{" || "$first" == "[" || "$first" == "(" ]]
+}
+
+tmp="" # current temp file; global so the trap can always see it
+
 fetch() {
-  local out="$1" query="$2" tmp
+  local out="$1" query="$2"
   echo "-> $out"
   # Write to a temp file and only replace the fixture once the whole
   # download succeeded, so a failed fetch never leaves a broken fixture.
   tmp="$(mktemp "${out}.XXXXXX")"
+  # Remove the temp file even if the script is interrupted, since it may
+  # hold an unredacted response.
+  trap 'rm -f "$tmp"' EXIT INT TERM
   if curl --fail --silent --show-error --max-time 30 \
     --user-agent "feed-client/1.0" \
     "${base}?${query}&${common}" |
     sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$tmp" &&
     # Must be JSON (optionally wrapped in parentheses), and the key must
     # not appear anywhere, before it replaces the saved fixture.
-    head -c 2 "$tmp" | grep -q '^[({[]' &&
+    looks_like_json "$tmp" &&
     ! grep -qF -- "$PWHL_FEED_KEY" "$tmp"; then
     mv "$tmp" "$out"
   else

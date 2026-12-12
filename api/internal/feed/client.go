@@ -144,7 +144,7 @@ func (c *Client) get(ctx context.Context, params url.Values) ([]byte, error) {
 		if err == nil {
 			return body, nil
 		}
-		lastErr = fmt.Errorf("feed %s: %w", what, err)
+		lastErr = fmt.Errorf("feed %s: %w", what, c.scrub(err))
 		if !retry {
 			return nil, lastErr
 		}
@@ -183,24 +183,21 @@ func (c *Client) do(parent context.Context, rawURL string) (body []byte, retry b
 	if resp.StatusCode != http.StatusOK {
 		return nil, false, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	body, retry, err = unwrap(data)
-	if err != nil {
-		// The error quotes the body; make sure it can't carry the key.
-		err = errors.New(strings.ReplaceAll(err.Error(), c.cfg.Key, "REDACTED"))
-	}
-	return body, retry, err
+	return unwrap(data, c.cfg.Key)
 }
 
 // unwrap strips the (...) the statviewfeed puts around its JSON and rejects
 // bodies that aren't JSON at all, because the feed reports some errors as
 // plain text with HTTP 200 (for example "Undefined Tab").
-func unwrap(data []byte) ([]byte, bool, error) {
+func unwrap(data []byte, key string) ([]byte, bool, error) {
 	data = bytes.TrimSpace(data)
 	if len(data) >= 2 && data[0] == '(' && data[len(data)-1] == ')' {
 		data = bytes.TrimSpace(data[1 : len(data)-1])
 	}
 	if len(data) == 0 || (data[0] != '{' && data[0] != '[') {
-		snippet := data
+		// The error quotes the body, so remove the key first, before
+		// truncating or quoting could split or escape it.
+		snippet := bytes.ReplaceAll(data, []byte(key), []byte("REDACTED"))
 		if len(snippet) > 80 {
 			snippet = snippet[:80]
 		}
@@ -238,6 +235,19 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// scrub removes the key from an error's text. Transport errors can quote a
+// redirect's Location header, which may contain it. Context errors are
+// returned as they are so callers can still match them with errors.Is.
+func (c *Client) scrub(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if msg := err.Error(); strings.Contains(msg, c.cfg.Key) {
+		return errors.New(strings.ReplaceAll(msg, c.cfg.Key, "REDACTED"))
+	}
+	return err
 }
 
 // redactErr drops the request URL from net/http errors, because it contains

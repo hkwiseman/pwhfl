@@ -279,3 +279,14 @@ func TestNonJSONErrorRedactsKey(t *testing.T) {
 		t.Errorf("key not redacted: %v", err)
 	}
 }
+
+func TestNonJSONErrorRedactsKeyBeforeTruncating(t *testing.T) {
+	// The key straddles the 80-byte snippet limit.
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", 75) + testKey))
+	}, nil)
+	_, err := c.Seasons(context.Background())
+	if err == nil || strings.Contains(err.Error(), testKey[:6]) {
+		t.Errorf("key fragment in error: %v", err)
+	}
+}
