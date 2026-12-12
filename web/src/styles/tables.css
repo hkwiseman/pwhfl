@@ -1,0 +1,364 @@
+/* Stat tables, roster tables, team chips, avatars and the player card. */
+
+.stat-table {
+  overflow-x: auto;
+}
+
+.stat-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-table th,
+.stat-table td {
+  padding: var(--table-cell-padding);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.stat-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.stat-table thead th {
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.stat-table abbr {
+  text-decoration: none;
+}
+
+.stat-table thead button {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+  margin: -2px -4px;
+}
+
+.stat-table thead button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.stat-table thead th[aria-sort] {
+  color: var(--color-accent);
+}
+
+.stat-table tbody tr:hover {
+  background: var(--color-card-raised);
+}
+
+.stat-table tbody th {
+  font-weight: var(--weight-bold);
+}
+
+.num {
+  text-align: right !important;
+}
+
+.stat-table .highlight {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.stat-table__rank {
+  color: var(--color-text-muted);
+}
+
+.gain {
+  color: var(--color-gain);
+}
+
+.loss {
+  color: var(--color-loss);
+}
+
+.stat-table__empty {
+  padding: var(--space-6) var(--space-4) !important;
+  text-align: center !important;
+  color: var(--color-text-muted);
+  white-space: normal !important;
+}
+
+.stat-table__skeleton span {
+  display: block;
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-card-raised);
+}
+
+/*
+ * Phones: columns marked "wide" move into the player card. Only use
+ * wide-only in a table whose rows open a card that shows those values.
+ */
+@media (max-width: 47.99rem) {
+  .wide-only {
+    display: none;
+  }
+}
+
+/* ---- Player cell ---- */
+.player-cell {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  min-height: var(--tap-target);
+}
+
+.player-cell:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.player-cell__text {
+  display: grid;
+}
+
+.player-cell__name {
+  font-weight: var(--weight-bold);
+}
+
+.player-cell:hover .player-cell__name {
+  text-decoration: underline;
+}
+
+.player-cell__detail {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--color-card-raised);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+}
+
+.avatar--large {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1rem;
+}
+
+/* ---- Team chip ---- */
+.team-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  font-size: 0.5625rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+  /* Several team colors are near-black; the ring keeps the chip visible on a dark page. */
+  box-shadow: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.35));
+}
+
+/* ---- Roster ---- */
+.roster-group th {
+  background: var(--color-card-raised);
+  font-size: var(--text-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.jersey {
+  display: inline-block;
+  min-width: 2.5ch;
+  margin-right: var(--space-2);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  text-align: right;
+}
+
+.tag {
+  margin-left: var(--space-2);
+  padding: 0 5px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-bold);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.tag--alert {
+  color: var(--color-loss);
+  border-color: var(--color-loss);
+}
+
+/* ---- Player card (native <dialog>) ---- */
+.player-card {
+  width: min(100%, 28rem);
+  max-height: 85vh;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+
+.player-card::backdrop {
+  background: rgb(5 8 25 / 0.6);
+}
+
+/* Phones: a sheet that rises from the bottom edge. */
+@media (max-width: 47.99rem) {
+  .player-card {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.player-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.player-card__name {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.player-card__subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.player-card__close {
+  margin-left: auto;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  flex: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.player-card__highlights {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.player-card__highlights > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-card-raised);
+}
+
+.player-card__highlights dd {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: var(--weight-bold);
+}
+
+.player-card__highlights > div:first-child dd {
+  color: var(--color-accent);
+}
+
+.player-card__highlights dt,
+.player-card__section {
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.player-card__section {
+  margin: var(--space-2) var(--space-4) 0;
+}
+
+.player-card__stats {
+  margin: 0;
+  padding: 0 var(--space-4);
+}
+
+.player-card__stats > div {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.player-card__stats dd {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.player-card__link {
+  display: block;
+  margin: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  text-align: center;
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
+/* Roster names open the player card; styled like a link. */
+.roster-name {
+  all: unset;
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.roster-name:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
