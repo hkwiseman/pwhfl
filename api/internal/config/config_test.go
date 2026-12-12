@@ -27,6 +27,21 @@ func TestLoad(t *testing.T) {
 			want: Config{Port: 9000, DatabaseURL: "postgres://x"},
 		},
 		{
+			name: "reads feed settings",
+			env: map[string]string{ //nolint:gosec // G101: fake values for a test, not credentials
+				"DATABASE_URL":  "postgres://x",
+				"PWHL_FEED_URL": "https://feed.example/index.php",
+				"PWHL_FEED_KEY": "k",
+			},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", FeedURL: "https://feed.example/index.php", FeedKey: "k"},
+		},
+		{
+			name: "feed url must be https",
+			env:  map[string]string{"DATABASE_URL": "postgres://x", "PWHL_FEED_URL": "http://feed.example"}, //nolint:gosec // G101: fake values
+
+			wantErrs: []string{"PWHL_FEED_URL must start with https://"},
+		},
+		{
 			name:     "missing database url",
 			env:      map[string]string{},
 			wantErrs: []string{"DATABASE_URL is required"},
