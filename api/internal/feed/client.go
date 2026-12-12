@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -89,9 +90,21 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	hc := cfg.HTTPClient
-	if hc == nil {
-		hc = &http.Client{Timeout: cfg.Timeout}
+	hc := &http.Client{Timeout: cfg.Timeout}
+	if cfg.HTTPClient != nil {
+		copied := *cfg.HTTPClient
+		hc = &copied
+	}
+	// Only follow redirects that stay on the configured scheme and host, so
+	// a redirect can't send the key elsewhere or downgrade https to http.
+	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != base.Scheme || req.URL.Host != base.Host {
+			return fmt.Errorf("refusing redirect to %s://%s", req.URL.Scheme, req.URL.Host)
+		}
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		return nil
 	}
 	return &Client{
 		cfg: cfg, base: base, http: hc, audit: &auditor{logger: cfg.Logger},
@@ -170,7 +183,12 @@ func (c *Client) do(parent context.Context, rawURL string) (body []byte, retry b
 	if resp.StatusCode != http.StatusOK {
 		return nil, false, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return unwrap(data)
+	body, retry, err = unwrap(data)
+	if err != nil {
+		// The error quotes the body; make sure it can't carry the key.
+		err = errors.New(strings.ReplaceAll(err.Error(), c.cfg.Key, "REDACTED"))
+	}
+	return body, retry, err
 }
 
 // unwrap strips the (...) the statviewfeed puts around its JSON and rejects

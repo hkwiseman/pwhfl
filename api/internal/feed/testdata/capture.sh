@@ -24,6 +24,10 @@ if [[ $# -lt 2 ]]; then
 fi
 
 base="${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}"
+if [[ "$base" != https://* ]]; then
+  echo "PWHL_FEED_URL must start with https://" >&2
+  exit 1
+fi
 common="key=${PWHL_FEED_KEY}&client_code=pwhl&site_id=0&lang=en&fmt=json"
 
 fetch() {
@@ -35,11 +39,15 @@ fetch() {
   if curl --fail --silent --show-error --max-time 30 \
     --user-agent "feed-client/1.0" \
     "${base}?${query}&${common}" |
-    sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$tmp"; then
+    sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$tmp" &&
+    # Must be JSON (optionally wrapped in parentheses), and the key must
+    # not appear anywhere, before it replaces the saved fixture.
+    head -c 2 "$tmp" | grep -q '^[({[]' &&
+    ! grep -qF -- "$PWHL_FEED_KEY" "$tmp"; then
     mv "$tmp" "$out"
   else
     rm -f "$tmp"
-    echo "failed: $out (left unchanged)" >&2
+    echo "failed: $out (download, JSON or redaction check failed; left unchanged)" >&2
     exit 1
   fi
   sleep 1 # be polite: about one request a second

@@ -252,3 +252,30 @@ func TestConcurrentSendsAreSpaced(t *testing.T) {
 		}
 	}
 }
+
+func TestRefusesRedirectToOtherHost(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("request followed a redirect to another host")
+	}))
+	t.Cleanup(other.Close)
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/steal?"+r.URL.RawQuery, http.StatusFound) //nolint:gosec // G710: the test deliberately redirects elsewhere
+	}, func(cfg *Config) { cfg.MaxRetries = 1 })
+	_, err := c.Seasons(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "refusing redirect") {
+		t.Fatalf("want refused redirect, got %v", err)
+	}
+}
+
+func TestNonJSONErrorRedactsKey(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("bad key " + testKey))
+	}, nil)
+	_, err := c.Seasons(context.Background())
+	if err == nil {
+		t.Fatal("want error")
+	}
+	if strings.Contains(err.Error(), testKey) || !strings.Contains(err.Error(), "REDACTED") {
+		t.Errorf("key not redacted: %v", err)
+	}
+}
