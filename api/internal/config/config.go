@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config holds every setting the API reads at startup.
@@ -16,6 +17,11 @@ type Config struct {
 	// DatabaseURL is a Postgres connection string, for example
 	// postgres://user:pass@host:5432/dbname?sslmode=disable
 	DatabaseURL string
+	// FeedURL and FeedKey reach the PWHL stats feed (see internal/feed).
+	// Both are optional until something imports from the feed; the feed
+	// client refuses to start without them.
+	FeedURL string
+	FeedKey string
 }
 
 // Load reads settings using getenv (os.Getenv in production, a map in tests).
@@ -37,6 +43,12 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.DatabaseURL = getenv("DATABASE_URL")
 	if cfg.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+
+	cfg.FeedURL = getenv("PWHL_FEED_URL")
+	cfg.FeedKey = getenv("PWHL_FEED_KEY")
+	if cfg.FeedURL != "" && !strings.HasPrefix(cfg.FeedURL, "https://") {
+		errs = append(errs, fmt.Errorf("PWHL_FEED_URL must start with https://, got %q", cfg.FeedURL))
 	}
 
 	return cfg, errors.Join(errs...)
