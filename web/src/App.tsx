@@ -1,4 +1,5 @@
 import { HealthStatus } from './components/HealthStatus'
+import { ThemeToggle } from './theme/ThemeToggle'
 
 export function App() {
   return (
@@ -8,6 +9,7 @@ export function App() {
       </a>
       <header className="site-header">
         <p className="site-title">PWHL Fantasy</p>
+        <ThemeToggle />
       </header>
       <main id="main" tabIndex={-1}>
         <h1>Welcome</h1>

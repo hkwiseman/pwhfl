@@ -1,0 +1,38 @@
+/*
+ * Rink Sans: our trimmed, renamed copy of Lato, self-hosted. See
+ * src/fonts/README.md for where the files came from, how they were trimmed
+ * and why they are renamed. font-display: swap shows text in the
+ * fallback font right away and switches when the web font arrives, so text is never
+ * invisible while the font loads.
+ */
+@font-face {
+  font-family: 'Rink Sans';
+  src: url('../fonts/rink-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rink Sans';
+  src: url('../fonts/rink-sans-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rink Sans';
+  src: url('../fonts/rink-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rink Sans';
+  src: url('../fonts/rink-sans-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
