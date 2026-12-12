@@ -1,0 +1,17 @@
+# golangci-lint v2 configuration. The "standard" set (errcheck, govet,
+# ineffassign, staticcheck, unused) plus a few that catch real bugs.
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose # HTTP response bodies must be closed
+    - errorlint # wrap and compare errors correctly (errors.Is / errors.As)
+    - gosec # common security mistakes
+    - misspell
+    - noctx # outgoing HTTP requests should carry a context
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
