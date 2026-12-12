@@ -9,8 +9,8 @@ export type PlayerCardData = {
   highlights: { label: string; value: string }[]
   /** Every stat, label and value. */
   stats: { label: string; value: string }[]
-  /** Link to the full player page. */
-  href: string
+  /** Link to the full player page, once one exists. */
+  href?: string
 }
 
 /**
@@ -100,9 +100,11 @@ export function PlayerCard({ player, onClose }: { player: PlayerCardData | null;
               </div>
             ))}
           </dl>
-          <a className="player-card__link" href={player.href}>
-            Full player page
-          </a>
+          {player.href && (
+            <a className="player-card__link" href={player.href}>
+              Full player page
+            </a>
+          )}
         </div>
       )}
     </dialog>

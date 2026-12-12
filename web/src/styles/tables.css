@@ -100,7 +100,10 @@
   background: var(--color-card-raised);
 }
 
-/* Phones: columns marked "wide" move into the player card. */
+/*
+ * Phones: columns marked "wide" move into the player card. Only use
+ * wide-only in a table whose rows open a card that shows those values.
+ */
 @media (max-width: 47.99rem) {
   .wide-only {
     display: none;
@@ -338,10 +341,20 @@
   text-decoration: none;
 }
 
-.team-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+/* Roster names open the player card; styled like a link. */
+.roster-name {
+  all: unset;
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.roster-name:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .team-chips {

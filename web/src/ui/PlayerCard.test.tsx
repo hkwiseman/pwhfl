@@ -60,6 +60,13 @@ describe('PlayerCard', () => {
     )
   })
 
+  it('leaves out the player-page link when there is no page yet', () => {
+    const noPage: PlayerCardData = { ...holt, href: undefined }
+    render(<PlayerCard player={noPage} onClose={() => {}} />)
+    const dialog = screen.getByRole('dialog', { name: 'Maren Holt' })
+    expect(within(dialog).queryByRole('link')).toBeNull()
+  })
+
   it('closes from the close button and returns focus to the player cell', () => {
     render(<Harness />)
     const cell = screen.getByRole('button', { name: /Maren Holt/ })

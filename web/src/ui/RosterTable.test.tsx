@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { feetInches, RosterTable } from './RosterTable'
 import { TeamChip } from './TeamChip'
 
@@ -27,6 +27,19 @@ describe('RosterTable', () => {
     expect(within(groups[1]!).getByRole('rowheader', { name: 'Defense' })).toHaveAttribute('scope', 'rowgroup')
     expect(within(groups[1]!).getByTitle('Captain')).toHaveTextContent('C')
     expect(within(groups[0]!).getByText('5′8″')).toBeInTheDocument()
+    // Without onSelect, names are plain text, not dead links.
+    expect(within(table).queryByRole('link')).toBeNull()
+    expect(within(table).queryByRole('button')).toBeNull()
+  })
+
+  it('opens the player card from a name when onSelect is given', () => {
+    const onSelect = vi.fn()
+    const ava = { id: 'a', number: 7, name: 'Ava L', position: 'C', shoots: 'L' as const, age: 26, heightIn: 68, fpg: '2.20' }
+    render(<RosterTable caption="Roster" groups={[{ label: 'Forwards', players: [ava] }]} onSelect={onSelect} />)
+    const button = screen.getByRole('button', { name: 'Ava L' })
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    button.click()
+    expect(onSelect).toHaveBeenCalledWith(ava)
   })
 })
 
