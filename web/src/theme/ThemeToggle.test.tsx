@@ -21,6 +21,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   mediaListeners.clear()
 })
 
@@ -48,5 +49,19 @@ describe('ThemeToggle', () => {
       mediaListeners.forEach((fn) => fn())
     })
     expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
+  })
+
+  it('toggles back and forth even when the choice cannot be saved', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    render(<ThemeToggle />)
+
+    act(() => screen.getByRole('button', { name: 'Switch to dark mode' }).click())
+    expect(document.documentElement.dataset.theme).toBe('dark')
+
+    act(() => screen.getByRole('button', { name: 'Switch to light mode' }).click())
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(screen.getByRole('button', { name: 'Switch to dark mode' })).toBeInTheDocument()
   })
 })
