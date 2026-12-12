@@ -46,7 +46,7 @@ export function FoundationsSection() {
           ))}
         </ul>
       </Card>
-      <Card title="Type (Lato)">
+      <Card title="Type (Rink Sans, our copy of Lato)">
         <ul className="type-scale">
           {TYPE.map((t) => (
             <li key={t.token} style={{ fontSize: `var(${t.token})` }}>
