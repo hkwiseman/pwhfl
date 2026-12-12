@@ -69,6 +69,9 @@ describe('tokens.css', () => {
     ]),
     ['--color-on-accent', '--color-accent', 4.5, 'text on primary buttons and active pills'],
     ['--color-text-on-bar', '--color-bar', 4.5, 'header and tab bar text'],
+    ['--color-text-on-bar-muted', '--color-bar', 4.5, 'inactive header and tab bar links'],
+    ['--color-brand-highlight', '--color-bar', 4.5, 'active tab label on the bar'],
+    ['--color-on-brand-highlight', '--color-brand-highlight', 4.5, 'sign-in button text'],
   ]
 
   for (const mode of ['light', 'dark'] as const) {

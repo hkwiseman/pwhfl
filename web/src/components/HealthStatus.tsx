@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchHealth, type HealthResult } from '../api/health'
+import { Card } from '../ui/Card'
 
 type State = { kind: 'loading' } | HealthResult
 
@@ -41,13 +42,12 @@ export function HealthStatus() {
   }, [])
 
   return (
-    <section aria-labelledby="health-heading">
-      <h2 id="health-heading">System status</h2>
+    <Card title="System status">
       {/* role="status" makes screen readers announce the result when it loads. */}
       <div role="status">
         <StatusBody state={state} />
       </div>
-    </section>
+    </Card>
   )
 }
 

@@ -1,0 +1,100 @@
+/* Shared building blocks: cards and pill sub-navigation. */
+
+/* ---- Card ---- */
+.card {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin-block: var(--space-4);
+}
+
+.card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.card__title {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.card__head a {
+  font-size: var(--text-small);
+}
+
+.card__body {
+  padding: var(--space-4);
+}
+
+/* ---- Pill sub-navigation ---- */
+.pill-nav ul {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pill:hover {
+  color: var(--color-text);
+}
+
+.pill[aria-current='page'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* ---- Status list (System status card): label and value side by side ---- */
+.status-list {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+}
+
+.status-list dt {
+  font-weight: var(--weight-bold);
+}
+
+.status-list dd {
+  margin: 0;
+}
+
+/* Status is shown by text as well as color, so color is never the only cue. */
+.status-good {
+  color: var(--color-gain);
+}
+
+.status-bad {
+  color: var(--color-loss);
+}
+
+.card__body > :last-child {
+  margin-bottom: 0;
+}
