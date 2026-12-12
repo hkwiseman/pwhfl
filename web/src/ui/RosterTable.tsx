@@ -28,7 +28,21 @@ export function feetInches(totalInches: number): string {
  * row header scoped to the group, so screen readers can say "Defense" when
  * moving into those rows.
  */
-export function RosterTable({ caption, groups, title }: { caption: string; groups: RosterGroup[]; title?: ReactNode }) {
+export function RosterTable({
+  caption,
+  groups,
+  title,
+  onSelect,
+}: {
+  caption: string
+  groups: RosterGroup[]
+  title?: ReactNode
+  /**
+   * Opens the player card. Columns hidden on phones (shoots, height) must
+   * appear in that card. Without it, names are plain text.
+   */
+  onSelect?: (player: RosterPlayer) => void
+}) {
   return (
     <div className="stat-table">
       {title}
@@ -68,7 +82,13 @@ export function RosterTable({ caption, groups, title }: { caption: string; group
                     <span className="visually-hidden">Number </span>
                     {p.number}
                   </span>
-                  <a href={`/players/${p.id}`}>{p.name}</a>
+                  {onSelect ? (
+                    <button type="button" className="roster-name" aria-haspopup="dialog" onClick={() => onSelect(p)}>
+                      {p.name}
+                    </button>
+                  ) : (
+                    p.name
+                  )}
                   {p.tags?.map((tag) => (
                     <abbr
                       key={tag.code}

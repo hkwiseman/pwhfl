@@ -4,9 +4,9 @@ import { decimal, minutes, savePct, signed } from '../ui/format'
 import { PillNav } from '../ui/PillNav'
 import { PlayerCard, type PlayerCardData } from '../ui/PlayerCard'
 import { PlayerCell } from '../ui/PlayerCell'
-import { RosterTable } from '../ui/RosterTable'
+import { feetInches, RosterTable, type RosterPlayer } from '../ui/RosterTable'
 import { StatTable, type Column } from '../ui/StatTable'
-import { TeamChip } from '../ui/TeamChip'
+import { TeamChip, type Team } from '../ui/TeamChip'
 import {
   gaa,
   GOALIES,
@@ -65,7 +65,42 @@ function skaterCard(p: Skater): PlayerCardData {
       { label: 'Penalty minutes', value: String(p.pim) },
       { label: 'Time on ice per game', value: minutes(p.toiSeconds) },
     ],
-    href: `/players/${p.id}`,
+  }
+}
+
+function goalieCard(g: Goalie): PlayerCardData {
+  return {
+    name: g.name,
+    subtitle: `Goalie · ${g.team.name}`,
+    highlights: [
+      { label: 'SV%', value: savePct(svPct(g)) },
+      { label: 'GAA', value: decimal(gaa(g)) },
+      { label: 'GP', value: String(g.gp) },
+    ],
+    stats: [
+      { label: 'Wins', value: String(g.w) },
+      { label: 'Losses', value: String(g.l) },
+      { label: 'Overtime losses', value: String(g.otl) },
+      { label: 'Shutouts', value: String(g.shutouts) },
+      { label: 'Saves', value: String(g.shotsAgainst - g.goalsAgainst) },
+      { label: 'Goals against', value: String(g.goalsAgainst) },
+    ],
+  }
+}
+
+function rosterCard(p: RosterPlayer, team: Team): PlayerCardData {
+  return {
+    name: p.name,
+    subtitle: `#${p.number} · ${p.position} · ${team.name}`,
+    highlights: [
+      { label: 'FP/G', value: p.fpg },
+      { label: 'Age', value: String(p.age) },
+    ],
+    stats: [
+      { label: 'Position', value: p.position },
+      { label: 'Shoots', value: p.shoots === 'L' ? 'Left' : 'Right' },
+      { label: 'Height', value: feetInches(p.heightIn) },
+    ],
   }
 }
 
@@ -113,9 +148,7 @@ export function TablesSection() {
             rowKey={(g) => g.id}
             rowHeaderLabel="Player"
             rowHeader={(g) => (
-              <span className="team-row">
-                <TeamChip team={g.team} /> {g.name}
-              </span>
+              <PlayerCell name={g.name} detail={`G · ${g.team.code}`} onSelect={() => setSelected(goalieCard(g))} />
             )}
             initialSort={{ key: 'svp', direction: 'descending' }}
           />
@@ -125,6 +158,7 @@ export function TablesSection() {
       <Card title="Seattle Torrent roster">
         <RosterTable
           caption="Seattle Torrent roster, sample data, grouped by position"
+          onSelect={(p) => setSelected(rosterCard(p, TEAMS.SEA))}
           groups={[
             {
               label: 'Forwards',
