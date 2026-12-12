@@ -1,0 +1,57 @@
+# Local development stack: Postgres, the Go API and the Vite dev server.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:5173. The credentials below are for local use
+# only; production gets its own values from the server's environment.
+
+name: pwhfl
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_USER: pwhfl
+      POSTGRES_PASSWORD: pwhfl
+      POSTGRES_DB: pwhfl
+    ports:
+      # Bound to localhost only, so the database isn't exposed to your network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pwhfl -d pwhfl"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: ./api
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://pwhfl:pwhfl@db:5432/pwhfl?sslmode=disable
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      target: dev
+    environment:
+      # Vite forwards /api/* here (see web/vite.config.ts).
+      API_PROXY_TARGET: http://api:8080
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      # Mount the source so edits hot-reload; keep the image's node_modules.
+      - ./web:/app
+      - /app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  db-data:
