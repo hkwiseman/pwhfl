@@ -117,6 +117,29 @@ To change the schema, add the next numbered file (for example
 `00002_create_teams.sql`) with `-- +goose Up` and `-- +goose Down` sections.
 Never edit a migration that has already been merged; add a new one instead.
 
+## PWHL stats feed
+
+All league data (seasons, teams, rosters, schedules, box scores) comes from
+the HockeyTech/LeagueStat feed that thepwhl.com is built on. It is
+unofficial and undocumented, so `api/internal/feed` is the only code that
+talks to it. Everything else uses that package's plain Go types.
+
+| Variable        | Example                                             |
+| --------------- | --------------------------------------------------- |
+| `PWHL_FEED_URL` | `https://lscluster.hockeytech.com/feed/index.php`   |
+| `PWHL_FEED_KEY` | The public client key thepwhl.com uses              |
+
+The client spaces requests at least a second apart, retries timeouts and
+server errors with backoff, and logs a warning when a response has a field
+it doesn't know or lacks one it expects. That warning is the signal that
+the feed's format changed.
+
+Tests never call the feed. They parse real responses saved in
+`api/internal/feed/testdata/`, and check exact values (goals, saves,
+power-play flags) that were cross-checked against published game recaps.
+To refresh the saved responses, run `testdata/capture.sh` from a machine
+that can reach the feed. It explains its arguments at the top.
+
 ## CI
 
 Every pull request runs these jobs (see `.github/workflows/ci.yml`):
