@@ -281,12 +281,13 @@ func TestNonJSONErrorRedactsKey(t *testing.T) {
 }
 
 func TestNonJSONErrorRedactsKeyBeforeTruncating(t *testing.T) {
-	// The key straddles the 80-byte snippet limit.
+	// The key straddles the 80-byte snippet limit: truncating first would
+	// leave its first 5 bytes ("test-") in the message.
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(strings.Repeat("x", 75) + testKey))
 	}, nil)
 	_, err := c.Seasons(context.Background())
-	if err == nil || strings.Contains(err.Error(), testKey[:6]) {
+	if err == nil || strings.Contains(err.Error(), testKey[:5]) {
 		t.Errorf("key fragment in error: %v", err)
 	}
 }
