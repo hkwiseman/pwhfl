@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fetchHealth, parseHealth } from './health'
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('parseHealth', () => {
+  it('accepts a healthy body', () => {
+    expect(parseHealth({ status: 'ok', database: 'ok' })).toEqual({ status: 'ok', database: 'ok' })
+  })
+
+  it('accepts a degraded body', () => {
+    expect(parseHealth({ status: 'degraded', database: 'unavailable' })).toEqual({
+      status: 'degraded',
+      database: 'unavailable',
+    })
+  })
+
+  it('drops fields we do not know about', () => {
+    expect(parseHealth({ status: 'ok', database: 'ok', extra: 1 })).toEqual({
+      status: 'ok',
+      database: 'ok',
+    })
+  })
+
+  it.each([
+    ['null', null],
+    ['a string', 'ok'],
+    ['an array', []],
+    ['a missing database field', { status: 'ok' }],
+    ['an unknown status', { status: 'great', database: 'ok' }],
+    ['a wrong type', { status: 'ok', database: true }],
+  ])('rejects %s', (_label, body) => {
+    expect(parseHealth(body)).toBeNull()
+  })
+})
+
+describe('fetchHealth', () => {
+  it('returns health for a 200', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(200, { status: 'ok', database: 'ok' }))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({
+      kind: 'ok',
+      health: { status: 'ok', database: 'ok' },
+    })
+    expect(fetchFn).toHaveBeenCalledWith('/api/health', expect.anything())
+  })
+
+  it('reads the body of a 503 so we can show which part is down', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(jsonResponse(503, { status: 'degraded', database: 'unavailable' }))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({
+      kind: 'ok',
+      health: { status: 'degraded', database: 'unavailable' },
+    })
+  })
+
+  it('reports unreachable on a network error', async () => {
+    const fetchFn = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'unreachable' })
+  })
+
+  it('reports unreachable on an unexpected status, such as a proxy 502', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('Bad Gateway', { status: 502 }))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'unreachable' })
+  })
+
+  it('reports invalid when the body is not JSON', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('<html>', { status: 200 }))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'invalid' })
+  })
+
+  it('reports invalid when the JSON has the wrong shape', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(jsonResponse(200, { healthy: true }))
+    await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'invalid' })
+  })
+})

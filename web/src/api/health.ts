@@ -1,0 +1,53 @@
+// Client for the Go API's GET /api/health endpoint.
+//
+// We check the response shape ourselves instead of trusting it, so a bad or
+// unexpected response shows up as a clear error rather than as wrong data.
+
+export type ComponentStatus = 'ok' | 'unavailable'
+
+export type Health = {
+  status: 'ok' | 'degraded'
+  database: ComponentStatus
+}
+
+export type HealthResult =
+  | { kind: 'ok'; health: Health }
+  | { kind: 'unreachable' }
+  | { kind: 'invalid' }
+
+/** Returns the body as Health if it has exactly the fields we expect. */
+export function parseHealth(body: unknown): Health | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { status, database } = body as Record<string, unknown>
+  if (status !== 'ok' && status !== 'degraded') return null
+  if (database !== 'ok' && database !== 'unavailable') return null
+  return { status, database }
+}
+
+/**
+ * Asks the API for its health. The API answers 503 when the database is down
+ * but still sends a valid body, so we read the body for both 200 and 503.
+ */
+export async function fetchHealth(
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<HealthResult> {
+  let res: Response
+  try {
+    res = await fetchFn('/api/health', { signal, headers: { Accept: 'application/json' } })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    return { kind: 'unreachable' }
+  }
+
+  if (res.status !== 200 && res.status !== 503) return { kind: 'unreachable' }
+
+  let body: unknown
+  try {
+    body = await res.json()
+  } catch {
+    return { kind: 'invalid' }
+  }
+  const health = parseHealth(body)
+  return health ? { kind: 'ok', health } : { kind: 'invalid' }
+}
