@@ -30,10 +30,15 @@
   --color-text: light-dark(#1b1d21, #eef0f7);
   --color-text-muted: light-dark(#5a6080, #9aa3c7);
   --color-text-on-bar: #ffffff;
+  --color-text-on-bar-muted: #c8cde6; /* inactive header and tab bar links */
 
   /* ---- Color: accent (active tab, sort column, links, primary button) ---- */
   --color-accent: light-dark(#2a2f6b, #7dd8ff);
   --color-on-accent: light-dark(#ffffff, #0e1130);
+
+  /* ---- Color: brand highlight on the bar ("Fantasy", active tab, sign-in) ---- */
+  --color-brand-highlight: #7dd8ff;
+  --color-on-brand-highlight: #0e1130;
 
   /* ---- Color: meaning. Always paired with a sign or label, never alone. ---- */
   --color-gain: light-dark(#1d6b33, #6fdc8c);

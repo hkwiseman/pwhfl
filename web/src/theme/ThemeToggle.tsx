@@ -13,7 +13,7 @@ export function ThemeToggle() {
   return (
     <button type="button" className="theme-toggle" onClick={() => setTheme(next)}>
       {next === 'dark' ? <MoonIcon /> : <SunIcon />}
-      <span>Switch to {next} mode</span>
+      <span className="theme-toggle__label">Switch to {next} mode</span>
     </button>
   )
 }
