@@ -1,0 +1,33 @@
+# Opens PRs to update dependencies. Each one still goes through CI,
+# CodeRabbit and a human review before merging. The cooldown waits a few
+# days after a release before proposing it, which avoids freshly published
+# (possibly compromised) versions.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /api
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      web-dev-tools:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+  - package-ecosystem: docker
+    directories: [/api, /web]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3

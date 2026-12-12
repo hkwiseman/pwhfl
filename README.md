@@ -1,0 +1,131 @@
+# PWHL Fantasy
+
+A fantasy hockey site for the Professional Women's Hockey League (PWHL).
+Not affiliated with the PWHL.
+
+This is the project skeleton: a Go API, a React web app and Postgres, wired
+together and checked by CI. PWHL data, scoring and leagues come in later
+tickets.
+
+## Run it locally
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose.
+
+```sh
+docker compose up --build
+```
+
+Then open <http://localhost:5173>. The page shows a **System status** box
+that reads _API: Up_ and _Database: Up_ once everything is running.
+
+| Service | URL                              | What it is                      |
+| ------- | -------------------------------- | ------------------------------- |
+| web     | http://localhost:5173            | React app (Vite dev server)     |
+| api     | http://localhost:8080/api/health | Go API                          |
+| db      | localhost:5432                   | Postgres 18 (user/pass `pwhfl`) |
+
+All ports are bound to `127.0.0.1`, so nothing is exposed to your network.
+Edits under `web/src` reload in the browser. After changing Go code, rebuild
+the API with `docker compose up --build api`.
+
+To wipe the local database and start over: `docker compose down -v`.
+
+## How a request flows
+
+```text
+browser ──> web (Vite, :5173) ──/api/*──> api (Go, :8080) ──> db (Postgres)
+```
+
+The browser only ever talks to the web server. Vite forwards anything under
+`/api` to the Go API, so the frontend uses relative URLs like
+`fetch('/api/health')`. In production a reverse proxy will play the same
+role, so the frontend code doesn't change.
+
+## Folder layout
+
+```text
+.
+├── compose.yaml              Local stack: db, api, web
+├── .github/
+│   ├── workflows/ci.yml      CI run on every pull request
+│   └── dependabot.yml        Weekly dependency update PRs
+├── api/                      Go API (standard library HTTP, no framework)
+│   ├── cmd/api/main.go       Entry point: config → database → migrations → HTTP server
+│   ├── internal/             Code only this module can import
+│   │   ├── config/           Reads settings from environment variables
+│   │   ├── db/               Postgres connection pool and migration runner
+│   │   ├── health/           GET /api/health handler
+│   │   └── server/           Maps URL paths to handlers (the router)
+│   ├── migrations/           Numbered .sql schema files, built into the binary
+│   ├── Dockerfile            Builds a small, non-root production image
+│   └── .golangci.yml         Go lint settings
+└── web/                      React app (Vite + TypeScript)
+    ├── src/
+    │   ├── main.tsx          Mounts the app into index.html
+    │   ├── App.tsx           Page layout
+    │   ├── api/              Typed functions that call the Go API
+    │   ├── components/       UI pieces, each with a .test.tsx beside it
+    │   └── styles.css        Plain CSS; colors meet WCAG AA contrast
+    ├── vite.config.ts        Dev server, /api proxy and test settings
+    ├── eslint.config.js      Lint rules, including accessibility checks
+    ├── .npmrc                Install safety settings (see below)
+    └── Dockerfile            Dev image now; production stage comes later
+```
+
+## Running checks without Docker
+
+You need Go 1.27.5+ and Node 22.12+ (CI uses Node 26).
+
+```sh
+# API
+cd api
+go test ./...                         # unit tests
+go vet ./...
+
+# Database tests need a Postgres to talk to. With `docker compose up db` running:
+TEST_DATABASE_URL='postgres://pwhfl:pwhfl@localhost:5432/pwhfl?sslmode=disable' go test ./internal/db/
+
+# Web
+cd web
+npm ci
+npm test           # Vitest
+npm run lint       # ESLint
+npm run typecheck  # TypeScript
+npm run dev        # Vite on :5173, expects the API on :8080
+```
+
+## Database migrations
+
+Schema changes are plain SQL files in `api/migrations/`, run by
+[goose](https://github.com/pressly/goose). The API applies any new ones when
+it starts, holding a Postgres lock so two copies never run them at once.
+
+To change the schema, add the next numbered file (for example
+`00002_create_teams.sql`) with `-- +goose Up` and `-- +goose Down` sections.
+Never edit a migration that has already been merged; add a new one instead.
+
+## CI
+
+Every pull request runs these jobs (see `.github/workflows/ci.yml`):
+
+- **API (Go):** `go mod verify`, `go vet`, tests (with a real Postgres and
+  the race detector), golangci-lint, and `govulncheck`.
+- **Web (React):** `npm ci`, `npm audit signatures`, `npm audit`, type check,
+  ESLint, Vitest and a production build.
+- **Dependency audit (OSV):** checks both lockfiles against the OSV database,
+  including its reports of malicious packages.
+- **Docker images build:** makes sure both Dockerfiles still build.
+
+## Dependency rules
+
+Every dependency is a risk, so we keep the list short and check each one.
+
+- Add a package only when the standard library can't reasonably do the job,
+  and say why in the PR.
+- Check it against [OSV](https://osv.dev) (which includes malware reports)
+  and use a release that is at least a day old. `web/.npmrc` enforces the
+  age rule with `min-release-age=1` (npm 11.10+), and Dependabot waits
+  3 days before proposing an update.
+- `web/.npmrc` also sets `ignore-scripts=true`, so packages can't run code
+  during install, which is how most npm malware spreads.
+- GitHub Actions and Docker base images are pinned to exact SHAs/digests.
