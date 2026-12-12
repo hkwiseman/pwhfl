@@ -1,0 +1,26 @@
+// Package server wires HTTP routes to their handlers. Keeping this separate
+// from main means the full router can be tested without starting a process.
+package server
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/hkwiseman/pwhfl/api/internal/health"
+)
+
+// Deps holds everything the routes need. New dependencies (stores, feed
+// clients) get added here as later tickets need them.
+type Deps struct {
+	DB     health.Pinger
+	Logger *slog.Logger
+}
+
+// NewRouter returns the API's routes. It uses the standard library's
+// ServeMux, which has supported method and path patterns since Go 1.22.
+func NewRouter(d Deps) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/health", health.Handler(d.DB, 2*time.Second, d.Logger))
+	return mux
+}

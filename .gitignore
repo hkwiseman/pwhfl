@@ -1,46 +1,23 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-ENV/
-.venv
-*.db
-*.sqlite
-*.sqlite3
+# Environment files can hold secrets. Commit .env.example instead.
 .env
-.flaskenv
+.env.*
+!.env.example
 
-# Flask
-instance/
-.webassets-cache
+# Go
+/api/bin/
+*.test
+*.out
 
-# Migrations
-migrations/versions/*.pyc
-
-# Node
+# Node / Vite
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# Vite
 dist/
-dist-ssr/
 *.local
+*.tsbuildinfo
 
-# Editor
+# Editors and OS
 .vscode/
 .idea/
 *.swp
-*.swo
 *~
-
-# OS
 .DS_Store
 Thumbs.db
-
