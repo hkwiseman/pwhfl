@@ -1,0 +1,94 @@
+import type { ReactNode } from 'react'
+
+export type RosterPlayer = {
+  id: string
+  number: number
+  name: string
+  position: string
+  shoots: 'L' | 'R'
+  age: number
+  /** Height in inches. */
+  heightIn: number
+  fpg: string
+  /** Short tags beside the name, such as C (captain) or IR (injured reserve). */
+  tags?: { code: string; meaning: string; tone?: 'alert' }[]
+}
+
+export type RosterGroup = { label: string; players: RosterPlayer[] }
+
+/** 68 -> 5′8″ (prime and double-prime marks, not quotes). */
+export function feetInches(totalInches: number): string {
+  const feet = Math.floor(totalInches / 12)
+  const inches = totalInches % 12
+  return `${feet}′${inches}″`
+}
+
+/**
+ * A team roster grouped by position. Each group is its own <tbody> with a
+ * row header scoped to the group, so screen readers can say "Defense" when
+ * moving into those rows.
+ */
+export function RosterTable({ caption, groups, title }: { caption: string; groups: RosterGroup[]; title?: ReactNode }) {
+  return (
+    <div className="stat-table">
+      {title}
+      <table>
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">
+              <abbr title="Position">Pos</abbr>
+            </th>
+            <th scope="col" className="wide-only">
+              Shoots
+            </th>
+            <th scope="col" className="num">
+              Age
+            </th>
+            <th scope="col" className="num wide-only">
+              <abbr title="Height">Ht</abbr>
+            </th>
+            <th scope="col" className="num highlight">
+              <abbr title="Fantasy points per game">FP/G</abbr>
+            </th>
+          </tr>
+        </thead>
+        {groups.map((group) => (
+          <tbody key={group.label}>
+            <tr className="roster-group">
+              <th scope="rowgroup" colSpan={6}>
+                {group.label}
+              </th>
+            </tr>
+            {group.players.map((p) => (
+              <tr key={p.id}>
+                <th scope="row">
+                  <span className="jersey">
+                    <span className="visually-hidden">Number </span>
+                    {p.number}
+                  </span>
+                  <a href={`/players/${p.id}`}>{p.name}</a>
+                  {p.tags?.map((tag) => (
+                    <abbr
+                      key={tag.code}
+                      className={`tag${tag.tone === 'alert' ? ' tag--alert' : ''}`}
+                      title={tag.meaning}
+                    >
+                      {tag.code}
+                    </abbr>
+                  ))}
+                </th>
+                <td>{p.position}</td>
+                <td className="wide-only">{p.shoots}</td>
+                <td className="num">{p.age}</td>
+                <td className="num wide-only">{feetInches(p.heightIn)}</td>
+                <td className="num highlight">{p.fpg}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  )
+}
