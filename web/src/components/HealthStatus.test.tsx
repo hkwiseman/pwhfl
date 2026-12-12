@@ -63,4 +63,39 @@ describe('HealthStatus', () => {
       vi.useRealTimers()
     }
   })
+
+  it('never starts a new check while one is still running', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveFirst: (r: Response) => void = () => {}
+      const fetchFn = vi
+        .fn()
+        .mockImplementationOnce(
+          () => new Promise<Response>((resolve) => (resolveFirst = resolve)),
+        )
+        .mockImplementation(() => json(200, { status: 'ok', database: 'ok' }))
+      vi.stubGlobal('fetch', fetchFn)
+      render(<HealthStatus />)
+
+      // Well past the refresh interval, but the first request hasn't finished.
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS * 3))
+      expect(fetchFn).toHaveBeenCalledTimes(1)
+
+      // When it finishes, its result shows and the next check is scheduled.
+      await act(async () => {
+        resolveFirst(
+          new Response(JSON.stringify({ status: 'degraded', database: 'unavailable' }), {
+            status: 503,
+          }),
+        )
+      })
+      expect(screen.getByText('Database').nextElementSibling).toHaveTextContent('Down')
+
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MS))
+      expect(fetchFn).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Database').nextElementSibling).toHaveTextContent('Up')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

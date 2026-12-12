@@ -9,7 +9,9 @@ tickets.
 
 ## Run it locally
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose.
+You need [Docker](https://docs.docker.com/get-docker/) Engine 28.0 or newer
+with Compose. Older versions don't fully enforce the localhost-only ports
+below, so other machines on your network could reach the dev database.
 
 ```sh
 docker compose up --build

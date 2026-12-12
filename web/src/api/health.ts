@@ -24,17 +24,31 @@ export function parseHealth(body: unknown): Health | null {
   return { status, database }
 }
 
+/** How long to wait for the API before calling it unreachable. */
+export const HEALTH_TIMEOUT_MS = 5_000
+
 /**
  * Asks the API for its health. The API answers 503 when the database is down
  * but still sends a valid body, so we read the body for both 200 and 503.
+ *
+ * `signal` cancels the request (for example when the page unmounts) and makes
+ * this throw. A request that takes longer than HEALTH_TIMEOUT_MS is reported
+ * as unreachable instead.
  */
 export async function fetchHealth(
   signal?: AbortSignal,
   fetchFn: typeof fetch = fetch,
+  timeoutMs: number = HEALTH_TIMEOUT_MS,
 ): Promise<HealthResult> {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+
   let res: Response
   try {
-    res = await fetchFn('/api/health', { signal, headers: { Accept: 'application/json' } })
+    res = await fetchFn('/api/health', {
+      signal: combined,
+      headers: { Accept: 'application/json' },
+    })
   } catch (err) {
     if (signal?.aborted) throw err
     return { kind: 'unreachable' }

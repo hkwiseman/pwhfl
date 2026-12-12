@@ -74,6 +74,30 @@ describe('fetchHealth', () => {
     await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'invalid' })
   })
 
+  it('reports unreachable when the API takes too long', async () => {
+    // A fetch that only settles when its signal aborts, like a hung server.
+    const fetchFn = vi.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        }),
+    )
+    await expect(fetchHealth(undefined, fetchFn, 20)).resolves.toEqual({ kind: 'unreachable' })
+  })
+
+  it('throws when the caller cancels, so stale results are dropped', async () => {
+    const controller = new AbortController()
+    const fetchFn = vi.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        }),
+    )
+    const pending = fetchHealth(controller.signal, fetchFn)
+    controller.abort()
+    await expect(pending).rejects.toThrow()
+  })
+
   it('reports invalid when the JSON has the wrong shape', async () => {
     const fetchFn = vi.fn().mockResolvedValue(jsonResponse(200, { healthy: true }))
     await expect(fetchHealth(undefined, fetchFn)).resolves.toEqual({ kind: 'invalid' })

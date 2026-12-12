@@ -14,17 +14,24 @@ export function HealthStatus() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const check = () => {
-      fetchHealth(controller.signal)
-        .then(setState)
-        .catch(() => {
-          // Only an abort reaches here, when the component unmounts.
-        })
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    // Each check schedules the next one only after it finishes, so two checks
+    // never overlap and an older response can't overwrite a newer one.
+    // fetchHealth gives up after a few seconds, so a hung request can't stall
+    // the loop either.
+    const check = async () => {
+      try {
+        setState(await fetchHealth(controller.signal))
+      } catch {
+        return // Only an abort reaches here, when the component unmounts.
+      }
+      timer = setTimeout(check, REFRESH_MS)
     }
-    check()
-    const timer = setInterval(check, REFRESH_MS)
+    void check()
+
     return () => {
-      clearInterval(timer)
+      clearTimeout(timer)
       controller.abort()
     }
   }, [])
