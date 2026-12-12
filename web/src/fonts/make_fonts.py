@@ -44,6 +44,8 @@ def main(src_dir: str) -> None:
         options = subset.Options()
         options.flavor = "woff2"
         options.layout_features = FEATURES
+        # fontTools keeps only name IDs 0-6 by default; keep the license too.
+        options.name_IDs = sorted(set(range(7)) | KEEP_IDS)
         font = TTFont(Path(src_dir) / f"Lato-{style}.ttf")
         subsetter = subset.Subsetter(options)
         subsetter.populate(unicodes=subset.parse_unicodes(UNICODES))
@@ -53,6 +55,9 @@ def main(src_dir: str) -> None:
             r.nameID for r in font["name"].names
             if r.nameID not in KEEP_IDS and "Lato" in r.toUnicode()
         ]
+        missing = KEEP_IDS - {r.nameID for r in font["name"].names}
+        if missing:
+            sys.exit(f"{style} lost name IDs {sorted(missing)}")
         if leftover:
             sys.exit(f"Lato still named in {style}: name IDs {leftover}")
         font.flavor = "woff2"
