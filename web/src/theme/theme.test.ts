@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('theme', () => {
@@ -56,6 +57,18 @@ describe('theme', () => {
     })
     setTheme('dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
+    // The page reports the mode it shows, so the next toggle goes back to light.
+    expect(currentTheme()).toBe('dark')
+    setTheme('light')
+    expect(currentTheme()).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
+  it("reports this page's mode even if another tab saved a different one", () => {
+    fakeDevice(false)
+    setTheme('dark')
+    localStorage.setItem(STORAGE_KEY, 'light')
+    expect(currentTheme()).toBe('dark')
   })
 
   it('notifies subscribers on setTheme and on device changes, until unsubscribed', () => {
