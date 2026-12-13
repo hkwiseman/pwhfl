@@ -25,27 +25,42 @@ type Feed interface {
 
 // Saver is the part of store.Store the roster import uses.
 type Saver interface {
-	ReplaceSeasonRosters(ctx context.Context, s store.SeasonRosters) error
+	ReplaceSeasonRosters(ctx context.Context, s store.SeasonRosters) (store.Changes, error)
 }
 
-// Summary counts what an import saved.
+// Options adjusts an import.
+type Options struct {
+	// AllowBigChanges saves an import that removes a team, leaves a team
+	// without a staff role, or costs a team more than
+	// store.MaxPlayersLostPerTeam players. Without it those imports are
+	// refused (store.ErrBigChange) so a partial feed response can't wipe
+	// part of a season.
+	AllowBigChanges bool
+}
+
+// Summary counts what an import saved and lists how it changed the season.
 type Summary struct {
 	Teams   int
 	Players int
 	Staff   int // staff jobs (a person with two roles counts twice)
+	Changes store.Changes
 }
 
 // Rosters fetches the season's teams and every team's roster, checks them,
-// and saves them in one go. Nothing is saved if any team fails.
-func Rosters(ctx context.Context, f Feed, s Saver, seasonID int, logger *slog.Logger) (Summary, error) {
+// and saves them in one go. Nothing is saved if any team fails. When the
+// save is refused as a big change, the returned Summary still lists the
+// changes so they can be reviewed.
+func Rosters(ctx context.Context, f Feed, s Saver, seasonID int, opts Options, logger *slog.Logger) (Summary, error) {
 	season, err := FetchRosters(ctx, f, seasonID, logger)
 	if err != nil {
 		return Summary{}, err
 	}
-	if err := s.ReplaceSeasonRosters(ctx, season); err != nil {
-		return Summary{}, err
+	season.AllowBigChanges = opts.AllowBigChanges
+	changes, err := s.ReplaceSeasonRosters(ctx, season)
+	if err != nil {
+		return Summary{Changes: changes}, err
 	}
-	return Summary{Teams: len(season.Teams), Players: len(season.Players), Staff: len(season.Staff)}, nil
+	return Summary{Teams: len(season.Teams), Players: len(season.Players), Staff: len(season.Staff), Changes: changes}, nil
 }
 
 // FetchRosters reads and checks a season from the feed without saving it.
