@@ -45,7 +45,15 @@ describe('RosterTable', () => {
 
 describe('TeamChip', () => {
   it('is named by the full team name, not the code', () => {
-    render(<TeamChip team={{ code: 'MIN', name: 'Minnesota Frost', color: '#250e62' }} />)
+    render(<TeamChip team={{ code: 'MIN', name: 'Minnesota Frost', color: '#4f2d8f', stripe: '#ffffff' }} />)
     expect(screen.getByRole('img', { name: 'Minnesota Frost' })).toHaveTextContent('MIN')
+  })
+
+  it('passes fill, stripe and a readable text color to the CSS', () => {
+    render(<TeamChip team={{ code: 'TOR', name: 'Toronto Sceptres', color: '#fcd00b', stripe: '#1e6dd2' }} />)
+    const chip = screen.getByRole('img', { name: 'Toronto Sceptres' })
+    expect(chip.style.getPropertyValue('--chip-fill')).toBe('#fcd00b')
+    expect(chip.style.getPropertyValue('--chip-stripe')).toBe('#1e6dd2')
+    expect(chip.style.getPropertyValue('--chip-text')).toBe('#0e1130')
   })
 })
