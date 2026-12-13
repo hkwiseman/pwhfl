@@ -21,8 +21,12 @@ CREATE TABLE games (
     CHECK (home_team_id <> visitor_team_id),
     CHECK (home_goals <> visitor_goals),      -- PWHL games can't end tied
     CHECK (overtime OR NOT shootout),
-    FOREIGN KEY (season_id, home_team_id) REFERENCES season_teams (season_id, team_id),
-    FOREIGN KEY (season_id, visitor_team_id) REFERENCES season_teams (season_id, team_id)
+    -- Teams, not season_teams: a roster correction that drops a team from
+    -- a season must not be blocked by (or delete) games already played.
+    -- Saving a game still requires both teams in season_teams (see
+    -- store.ReplaceGame).
+    FOREIGN KEY (home_team_id) REFERENCES teams (id),
+    FOREIGN KEY (visitor_team_id) REFERENCES teams (id)
 );
 CREATE INDEX games_season ON games (season_id, start_at);
 

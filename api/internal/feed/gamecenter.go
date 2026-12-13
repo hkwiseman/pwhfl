@@ -142,10 +142,11 @@ func parseIceTime(s string) (int, error) {
 	if !ok || err1 != nil || err2 != nil || mi < 0 || si < 0 || si > 59 || len(sec) != 2 {
 		return 0, fmt.Errorf("ice time %q is not mm:ss", s)
 	}
-	if t := mi*60 + si; t <= maxIceTime {
-		return t, nil
+	// Compare minutes before multiplying, so a huge value can't overflow.
+	if mi > maxIceTime/60 || mi*60+si > maxIceTime {
+		return 0, fmt.Errorf("ice time %q is longer than any game", s)
 	}
-	return 0, fmt.Errorf("ice time %q is longer than any game", s)
+	return mi*60 + si, nil
 }
 
 func parseGameCenter(a *auditor, data []byte) (GameCenter, error) {

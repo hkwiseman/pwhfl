@@ -184,7 +184,7 @@ func TestBuildGameRejectsBadNumbers(t *testing.T) {
 		want string
 		edit func(*feed.GameSummary)
 	}{
-		{"goal missing from a skater", 214, "skaters scored 3 goals", func(b *feed.GameSummary) {
+		{"goal missing from a skater", 214, "players scored 3 goals", func(b *feed.GameSummary) {
 			for i := range b.Home.Skaters {
 				if b.Home.Skaters[i].Goals > 0 {
 					b.Home.Skaters[i].Goals--
@@ -215,7 +215,10 @@ func TestBuildGameRejectsBadNumbers(t *testing.T) {
 		{"goalie position on a skater", 214, `position "G"`, func(b *feed.GameSummary) {
 			b.Home.Skaters[0].Position = "G"
 		}},
-		{"not final", 214, "doesn't", func(b *feed.GameSummary) { b.Final = false }},
+		{"not final", 214, "box score doesn't", func(b *feed.GameSummary) { b.Final = false }},
+		{"power-play assists over the total", 214, "power-play and short-handed points", func(b *feed.GameSummary) {
+			b.Home.Skaters[0].PowerPlayAssists = b.Home.Skaters[0].Assists + 1
+		}},
 		{"score differs from schedule", 214, "schedule says", func(b *feed.GameSummary) { b.HomeGoals = 5 }},
 	}
 	for _, c := range cases {
@@ -223,6 +226,42 @@ func TestBuildGameRejectsBadNumbers(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want an error containing %q", c.name, err, c.want)
 		}
+	}
+}
+
+func TestBuildGameRejectsNonFinalGameCenter(t *testing.T) {
+	client, _ := savedSeasonFeed(t, "s8")
+	sg := scheduleByID(t, client)[214]
+	ctx := context.Background()
+	box, err := client.GameSummary(ctx, 214)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gc, err := client.GameCenter(ctx, 214)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gc.Final = false
+	if _, _, err := BuildGame(sg, box, gc); err == nil || !strings.Contains(err.Error(), "game center view doesn't") {
+		t.Errorf("got %v, want a not-final error", err)
+	}
+}
+
+// A goal credited to a goalie counts toward the team's score.
+func TestBuildGameCountsGoalieGoals(t *testing.T) {
+	err := mutate(t, 214, func(b *feed.GameSummary) {
+		for i := range b.Home.Skaters {
+			if b.Home.Skaters[i].Goals > 0 && b.Home.Skaters[i].PowerPlayGoals == 0 &&
+				b.Home.Skaters[i].ShortHandedGoals == 0 && b.Home.Skaters[i].GameWinningGoals == 0 {
+				b.Home.Skaters[i].Goals--
+				b.Home.Goalies[goalieIndex(b.Home, 28)].Goals = 1
+				return
+			}
+		}
+		panic("no plain goal to move")
+	})
+	if err != nil {
+		t.Errorf("goalie goal: %v", err)
 	}
 }
 
@@ -313,6 +352,49 @@ func TestImportSavedGames(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, "227", [3]any{shootout, home, visitor}, [3]any{true, 1, 2})
+}
+
+// A confirmed roster correction can still drop a team from a season that
+// already has games saved; the games stay.
+func TestRosterCorrectionKeepsGames(t *testing.T) {
+	pool := dbtest.New(t)
+	client, _ := savedSeasonFeed(t, "s8")
+	ctx := context.Background()
+	st := store.New(pool)
+	if _, err := Rosters(ctx, client, st, 8, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Games(ctx, savedGamesFeed{client}, st, 8, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	season, err := FetchRosters(ctx, client, 8, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drop Montréal (3), which played in four of the saved games.
+	var teams []store.Team
+	for _, tm := range season.Teams {
+		if tm.ID != 3 {
+			teams = append(teams, tm)
+		}
+	}
+	var players []store.Player
+	for _, p := range season.Players {
+		if p.TeamID != 3 {
+			players = append(players, p)
+		}
+	}
+	var staff []store.Staff
+	for _, m := range season.Staff {
+		if m.TeamID != 3 {
+			staff = append(staff, m)
+		}
+	}
+	season.Teams, season.Players, season.Staff, season.AllowBigChanges = teams, players, staff, true
+	if _, err := st.ReplaceSeasonRosters(ctx, season); err != nil {
+		t.Fatalf("roster correction with games saved: %v", err)
+	}
+	eq(t, "games kept", count(t, pool, "games"), 7)
 }
 
 func TestReplaceGameAddsUnknownPlayer(t *testing.T) {

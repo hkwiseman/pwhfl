@@ -113,6 +113,9 @@ func BuildGame(sg feed.ScheduledGame, box feed.GameSummary, gc feed.GameCenter) 
 		return fail("box score is for season %d, schedule says %d", box.SeasonID, sg.SeasonID)
 	case !box.Final:
 		return fail("the schedule says final but the box score doesn't")
+	case !gc.Final:
+		// Its ice time would be a mid-game snapshot.
+		return fail("the schedule says final but the game center view doesn't")
 	case box.HomeTeamID != sg.HomeTeamID || box.VisitorTeamID != sg.VisitorTeamID:
 		return fail("box score teams %d vs %d don't match the schedule's %d vs %d",
 			box.HomeTeamID, box.VisitorTeamID, sg.HomeTeamID, sg.VisitorTeamID)
@@ -206,6 +209,13 @@ func BuildGame(sg feed.ScheduledGame, box feed.GameSummary, gc feed.GameCenter) 
 				PenaltyMinutes: s.PenaltyMinutes, PlusMinus: s.PlusMinus,
 				FaceoffWins: s.FaceoffWins, FaceoffAttempts: s.FaceoffAttempts,
 			}
+			// The power-play and short-handed splits come from the goal
+			// list and the totals from the lineup; if they don't fit, one
+			// of the two is wrong and the line can't be trusted.
+			if s.PowerPlayAssists+s.ShortHandedAssists > s.Assists || s.PowerPlayGoals+s.ShortHandedGoals > s.Goals {
+				return fail("player %d: power-play and short-handed points (%d+%d goals, %d+%d assists) are more than her totals (%d goals, %d assists)",
+					s.PlayerID, s.PowerPlayGoals, s.ShortHandedGoals, s.PowerPlayAssists, s.ShortHandedAssists, s.Goals, s.Assists)
+			}
 			skaterGoals += s.Goals
 			if c, ok := gcSkaters[s.PlayerID]; ok {
 				if c.IceTimeSeconds >= 0 {
@@ -227,20 +237,10 @@ func BuildGame(sg feed.ScheduledGame, box feed.GameSummary, gc feed.GameCenter) 
 			warn("player %d is in the game center but not the box score; not saved", id)
 		}
 
-		// The official score gives a shootout winner one goal that no
-		// skater scored.
-		want := side.goals
-		if box.Shootout && side.won {
-			want--
-		}
-		if skaterGoals != want {
-			return fail("team %d skaters scored %d goals but the score gives them %d (before any shootout goal)", teamID, skaterGoals, want)
-		}
-
 		// Goalies who played. A goalie who left and came back is already
 		// one line covering every stint.
 		var gameSeconds, wins, losses int
-		var goalsAgainst int
+		var goalsAgainst, goalieGoals int
 		for _, gl := range side.team.Goalies {
 			if gl.Seconds <= 0 {
 				if gl.Win || gl.Loss || gl.OTLoss || gl.ShootoutLoss || gl.ShotsAgainst > 0 {
@@ -277,6 +277,7 @@ func BuildGame(sg feed.ScheduledGame, box feed.GameSummary, gc feed.GameCenter) 
 			}
 			gameSeconds += gl.Seconds
 			goalsAgainst += gl.GoalsAgainst
+			goalieGoals += gl.Goals
 			g.Goalies = append(g.Goalies, store.GoalieGame{
 				PlayerID: gl.PlayerID, FirstName: strings.TrimSpace(gl.FirstName), LastName: strings.TrimSpace(gl.LastName),
 				TeamID: teamID, Started: gl.Started, Seconds: gl.Seconds,
@@ -288,6 +289,16 @@ func BuildGame(sg feed.ScheduledGame, box feed.GameSummary, gc feed.GameCenter) 
 		}
 		if gameSeconds == 0 {
 			return fail("team %d has no goalie with time on ice", teamID)
+		}
+
+		// The official score gives a shootout winner one goal that no
+		// player scored. A goalie can score too, though it's rare.
+		want := side.goals
+		if box.Shootout && side.won {
+			want--
+		}
+		if scored := skaterGoals + goalieGoals; scored != want {
+			return fail("team %d players scored %d goals but the score gives them %d (before any shootout goal)", teamID, scored, want)
 		}
 		switch {
 		case side.won && (wins != 1 || losses != 0):
