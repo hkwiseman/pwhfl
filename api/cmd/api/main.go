@@ -408,7 +408,7 @@ func addYouTubeSource(ctx context.Context, logger *slog.Logger, args []string) e
 		return err
 	}
 	if *slug == "" || *name == "" || *channel == "" || *home == "" || flags.NArg() > 0 {
-		return errors.New("usage: api add-youtube-source -slug SLUG -name NAME -channel UC... -home https://www.youtube.com/@...")
+		return errors.New("usage: api add-youtube-source -slug SLUG -name NAME -channel CHANNEL_ID -home CHANNEL_URL")
 	}
 	_, pool, err := connect(ctx, logger, true)
 	if err != nil {

@@ -22,6 +22,7 @@ const (
 	ytChannel  = "UCabcdefghijklmnopqrstuv"
 	ytUploads  = "UUabcdefghijklmnopqrstuv"
 	ytTestKey  = "test-key-123"
+	ytBadKey   = "secret-key-never-logged"
 	ytPlaylist = `{"items": [
 	  {"snippet": {"title": "HIGHLIGHTS | Frost vs. Victoire", "description": "Taylor Fox scores twice. <b>Watch</b>"},
 	   "contentDetails": {"videoId": "aaaaaaaaaa1", "videoPublishedAt": "2026-12-12T03:00:00Z"},
@@ -54,7 +55,8 @@ func ytServer(t *testing.T) *httptest.Server {
 		q := r.URL.Query()
 		if q.Get("key") != ytTestKey {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, `{"error": {"message": "API key not valid: `+q.Get("key")+`"}}`)
+			// Like the real API, echo the bad key back in the message.
+			_, _ = io.WriteString(w, `{"error": {"message": "API key not valid: `+ytBadKey+`"}}`)
 			return
 		}
 		switch r.URL.Path {
@@ -125,7 +127,7 @@ func TestLatestUploadsErrors(t *testing.T) {
 	}
 
 	// The API echoes a bad key in its message; it must not reach our error.
-	const secret = "secret-key-never-logged"
+	const secret = ytBadKey
 	_, err := (YouTube{Key: secret, BaseURL: srv.URL}).LatestUploads(ctx, ytChannel)
 	if err == nil || strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), "HTTP 400") {
 		t.Errorf("bad key: err = %v, want HTTP 400 without the key", err)
