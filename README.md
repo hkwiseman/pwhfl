@@ -112,7 +112,16 @@ npm test           # Vitest
 npm run lint       # ESLint
 npm run typecheck  # TypeScript
 npm run dev        # Vite on localhost:5173, expects the API on :8080
+
+# Browser accessibility tests (Playwright + axe). The first time, download
+# the Chromium build Playwright expects:
+npx playwright install chromium
+npm run build && npm run test:e2e
 ```
+
+The browser tests live in `web/e2e/`. Every page they visit is listed in
+`web/e2e/pages.ts`; add new pages there. They answer `/api` calls with the
+sample data in `web/e2e/api.ts`, so no API server or database is needed.
 
 ## Database migrations
 
@@ -259,6 +268,11 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
   ESLint, Vitest and a production build.
 - **Dependency audit (OSV):** checks both lockfiles against the OSV database,
   including its reports of malicious packages.
+- **Browser tests (accessibility):** builds the site and loads every page in
+  `web/e2e/pages.ts` in Chromium at desktop and phone widths, in light and
+  dark mode, failing on any axe WCAG 2.2 A or AA violation. Runs inside the
+  pinned Playwright container image; bump its tag together with
+  `@playwright/test`.
 - **Docker images build:** makes sure both Dockerfiles still build.
 - **License headers:** runs `scripts/check-license.sh` (see [License](#license)).
 
