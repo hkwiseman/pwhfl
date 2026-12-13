@@ -88,9 +88,10 @@ var ErrEmptySeason = errors.New("store: refusing to save a season with no teams 
 //
 // Team, player and staff rows are shared by every season, so they keep
 // the newest season's details: importing an older season (one below the
-// newest season saved) never renames a team, player or coach, and only
-// fills in player details that are still missing (birthdate, height,
-// shoots, catches). Otherwise 2024's "PWHL Boston" would replace "Boston
+// newest season saved) never renames a team or coach, renames a player
+// only when no newer season's roster lists her (her name may then have
+// come from a box score), and only fills in player details that are
+// still missing (birthdate, height, shoots, catches). Otherwise 2024's "PWHL Boston" would replace "Boston
 // Fleet", and a player's old name would come back. If anything fails,
 // nothing changes.
 //
@@ -165,8 +166,11 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 		}
 
 		for _, p := range s.Players {
-			if _, err := tx.Exec(ctx, playerSQL(older),
-				p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn); err != nil {
+			args := []any{p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn}
+			if older {
+				args = append(args, s.SeasonID)
+			}
+			if _, err := tx.Exec(ctx, playerSQL(older), args...); err != nil {
 				return fmt.Errorf("saving player %d: %w", p.ID, err)
 			}
 			if _, err := tx.Exec(ctx, `
@@ -318,7 +322,8 @@ func readRoster(ctx context.Context, tx pgx.Tx, seasonID int, code string) (Team
 
 // The upserts for shared rows. A newer (or the newest) season updates
 // them; an older season only adds rows we don't have and, for players,
-// fills in details that are still missing. See ReplaceSeasonRosters.
+// fills in details that are still missing (and names no newer roster
+// gave). See ReplaceSeasonRosters.
 
 func teamSQL(older bool) string {
 	if older {
@@ -339,10 +344,17 @@ func teamSQL(older bool) string {
 
 func playerSQL(older bool) string {
 	if older {
+		// $8 is the season being imported. A name is kept when a newer
+		// season's roster has her (that roster named her); otherwise the
+		// name may have come from a box score, so this roster's name wins.
+		const named = `EXISTS (SELECT 1 FROM roster_spots r WHERE r.player_id = players.id AND r.season_id > $8)`
 		return `
 			INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (id) DO UPDATE SET
+				first_name = CASE WHEN ` + named + ` THEN players.first_name
+					ELSE COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name) END,
+				last_name = CASE WHEN ` + named + ` THEN players.last_name ELSE EXCLUDED.last_name END,
 				shoots = COALESCE(players.shoots, EXCLUDED.shoots),
 				catches = COALESCE(players.catches, EXCLUDED.catches),
 				birthdate = COALESCE(players.birthdate, EXCLUDED.birthdate),
@@ -351,7 +363,10 @@ func playerSQL(older bool) string {
 			WHERE (players.shoots IS NULL AND EXCLUDED.shoots IS NOT NULL)
 				OR (players.catches IS NULL AND EXCLUDED.catches IS NOT NULL)
 				OR (players.birthdate IS NULL AND EXCLUDED.birthdate IS NOT NULL)
-				OR (players.height_in IS NULL AND EXCLUDED.height_in IS NOT NULL)`
+				OR (players.height_in IS NULL AND EXCLUDED.height_in IS NOT NULL)
+				OR (NOT ` + named + ` AND (
+					(EXCLUDED.first_name <> '' AND players.first_name IS DISTINCT FROM EXCLUDED.first_name)
+					OR players.last_name IS DISTINCT FROM EXCLUDED.last_name))`
 	}
 	return `
 			INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)

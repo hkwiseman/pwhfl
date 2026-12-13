@@ -667,3 +667,35 @@ func TestRosterImportsWaitAcrossSeasons(t *testing.T) {
 		t.Fatalf("import after the lock was released: %v", err)
 	}
 }
+
+// A player no newer roster lists may have been added from a box score
+// (import-games), so an older season's roster still corrects her name.
+func TestOlderSeasonNamesPlayerFromBoxScore(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	newer := twoTeams()
+	mtl := newer.rosters[3]
+	gone := mtl.Players[0] // not on the newer roster
+	mtl.Players = mtl.Players[1:]
+	newer.rosters[3] = mtl
+	if _, err := Rosters(ctx, newer, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	// As import-games would add her: box-score name only.
+	if _, err := pool.Exec(ctx, `INSERT INTO players (id, first_name, last_name) VALUES ($1, 'B.', 'Boxscore')`,
+		int(gone.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var first, last string
+	if err := pool.QueryRow(ctx, `SELECT first_name, last_name FROM players WHERE id = $1`, int(gone.ID)).
+		Scan(&first, &last); err != nil {
+		t.Fatal(err)
+	}
+	if first != string(gone.FirstName) || last != string(gone.LastName) {
+		t.Errorf("box-score name kept: got %q %q, want %q %q", first, last, gone.FirstName, gone.LastName)
+	}
+}
