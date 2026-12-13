@@ -11,6 +11,7 @@
 //
 //	api import-rosters -season 11   # load teams, players and coaches from the feed
 //	api import-games -season 8      # load every final game's box score (rosters first)
+//	api verify-games -season 8      # compare the saved games with the feed's season totals
 package main
 
 import (
@@ -50,8 +51,10 @@ func main() {
 		err = importRosters(ctx, logger, os.Args[2:])
 	case os.Args[1] == "import-games":
 		err = importGames(ctx, logger, os.Args[2:])
+	case os.Args[1] == "verify-games":
+		err = verifyGames(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -145,6 +148,51 @@ func importGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		"saved", sum.Saved, "players_added", len(sum.AddedPlayers), "warnings", len(sum.Warnings))
 	if err != nil {
 		return fmt.Errorf("importing season %d games (%d saved before the error; re-running is safe): %w", *season, sum.Saved, err)
+	}
+	return nil
+}
+
+// verifyGames adds up each player's saved games for a season and compares
+// every stat with the feed's season totals. Each difference is logged; any
+// difference (other than ice time, which the feed only has approximately)
+// makes the command fail.
+func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("verify-games", flag.ContinueOnError)
+	season := flags.Int("season", 0, "feed season ID, for example 8 for the 2025-26 regular season")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *season <= 0 || flags.NArg() > 0 {
+		return errors.New("usage: api verify-games -season ID")
+	}
+
+	cfg, pool, err := connect(ctx, logger)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	client, err := feed.New(feed.Config{BaseURL: cfg.FeedURL, Key: cfg.FeedKey, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to verify: %w", err)
+	}
+	r, err := importer.Verify(ctx, client, store.New(pool), *season)
+	if err != nil {
+		return err
+	}
+	for _, m := range r.Mismatches {
+		logger.Warn("mismatch", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
+	for _, m := range r.IceTime {
+		logger.Info("ice time differs", "player_id", m.PlayerID, "name", m.Name,
+			"ours_s", m.Ours, "feed_s", m.Feed, "diff_s", m.Ours-m.Feed)
+	}
+	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
+		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),
+		"ice_time_differences", len(r.IceTime))
+	if !r.OK() {
+		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
 	return nil
 }
