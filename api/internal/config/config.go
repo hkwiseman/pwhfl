@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package config reads the API's settings from environment variables, so the
 // same image runs locally and in production with different values.
 package config

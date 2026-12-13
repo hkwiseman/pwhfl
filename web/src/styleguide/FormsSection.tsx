@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { useState, type FormEvent } from 'react'
 import { Card } from '../ui/Card'
 import { Checkbox, ErrorSummary, SegmentedControl, SelectField, Switch, TextField } from '../ui/forms'

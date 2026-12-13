@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Command api is the PWHL Fantasy HTTP API.
 //
 // It reads its settings from the environment (see internal/config), connects

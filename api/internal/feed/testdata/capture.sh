@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Harrison Kyle Wiseman
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Saves real responses from the PWHL HockeyTech/LeagueStat feed as test
 # fixtures. Responses are saved as the feed sent them, except that the client
 # key the feed echoes back under "Parameters" is replaced with REDACTED.

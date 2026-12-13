@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { describe, expect, it } from 'vitest'
 import { decimal, initials, minutes, savePct, signed } from './format'
 

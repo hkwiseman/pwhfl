@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { describe, expect, it } from 'vitest'
 import { chipTextColor, CHIP_TEXT_DARK, CHIP_TEXT_LIGHT, deltaE76 } from './teamColors'
 

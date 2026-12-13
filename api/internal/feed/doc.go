@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package feed fetches and parses data from the HockeyTech/LeagueStat feed
 // that thepwhl.com is built on. It is the only place the app talks to the
 // feed, so the rest of the code works with the plain Go types defined here

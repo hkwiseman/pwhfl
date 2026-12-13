@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package dbtest gives tests their own empty, fully migrated Postgres schema.
 //
 // Tests that need a database call New. Each call creates a schema with a
