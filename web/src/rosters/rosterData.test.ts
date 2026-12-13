@@ -43,6 +43,9 @@ describe('groupRoster', () => {
     expect(groups[0]!.players[0]!.tags).toEqual([{ code: 'R', meaning: 'Rookie' }])
     // A goalie's hand in the table is the catching hand.
     expect(groups[2]!.players[0]!.shoots).toBe('R')
+    // An unknown catching hand stays unknown, even if the shooting hand is listed.
+    const [goalies] = groupRoster([{ ...base, position: 'G', shoots: 'R', catches: null }], new Date())
+    expect(goalies!.players[0]!.shoots).toBeNull()
     expect(groupRoster([{ ...base, position: 'D' }], new Date()).map((g) => g.label)).toEqual(['Defense'])
   })
 })

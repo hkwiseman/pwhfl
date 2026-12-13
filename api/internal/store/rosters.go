@@ -258,8 +258,20 @@ type TeamRoster struct {
 // play in that season.
 func (st *Store) Roster(ctx context.Context, seasonID int, code string) (TeamRoster, error) {
 	var out TeamRoster
+	// One read-only snapshot, so an import that commits partway through
+	// can't mix the old players with the new staff.
+	err := pgx.BeginTxFunc(ctx, st.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+		out, err = readRoster(ctx, tx, seasonID, code)
+		return err
+	})
+	return out, err
+}
+
+func readRoster(ctx context.Context, tx pgx.Tx, seasonID int, code string) (TeamRoster, error) {
+	var out TeamRoster
 	t := &out.Team
-	err := st.pool.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT t.id, t.code, t.name, t.city, t.nickname, s.conference
 		FROM season_teams s JOIN teams t ON t.id = s.team_id
 		WHERE s.season_id = $1 AND upper(t.code) = upper($2)`, seasonID, code).
@@ -273,12 +285,14 @@ func (st *Store) Roster(ctx context.Context, seasonID int, code string) (TeamRos
 
 	// Jerseys are text so "00" and "0" stay different. Sort them as
 	// numbers (with "00" after "0"), and put anything non-numeric last.
-	rows, err := st.pool.Query(ctx, `
+	// Only up to 9 digits are cast, so a strange value can't overflow an
+	// integer; longer ones sort with the non-numeric ones.
+	rows, err := tx.Query(ctx, `
 		SELECT p.id, p.first_name, p.last_name, p.shoots, p.catches, p.birthdate, p.height_in,
 		       r.team_id, r.jersey, r.position, r.rookie, r.active
 		FROM roster_spots r JOIN players p ON p.id = r.player_id
 		WHERE r.season_id = $1 AND r.team_id = $2
-		ORDER BY CASE WHEN r.jersey ~ '^[0-9]+$' THEN r.jersey::integer END NULLS LAST,
+		ORDER BY CASE WHEN r.jersey ~ '^[0-9]{1,9}$' THEN r.jersey::integer END NULLS LAST,
 		         length(r.jersey), p.last_name, p.first_name, p.id`, seasonID, t.ID)
 	if err != nil {
 		return out, fmt.Errorf("listing %s players: %w", t.Code, err)
@@ -298,7 +312,7 @@ func (st *Store) Roster(ctx context.Context, seasonID int, code string) (TeamRos
 		return out, fmt.Errorf("listing %s players: %w", t.Code, err)
 	}
 
-	rows, err = st.pool.Query(ctx, `
+	rows, err = tx.Query(ctx, `
 		SELECT s.id, s.first_name, s.last_name, ts.team_id, ts.role
 		FROM team_staff ts JOIN staff s ON s.id = ts.staff_id
 		WHERE ts.season_id = $1 AND ts.team_id = $2

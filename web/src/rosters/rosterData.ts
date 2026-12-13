@@ -65,7 +65,7 @@ export function groupRoster(players: ApiPlayer[], today: Date): RosterGroup[] {
       number: p.jersey,
       name: fullName(p),
       position: p.position,
-      shoots: p.position === 'G' ? p.catches ?? p.shoots : p.shoots,
+      shoots: p.position === 'G' ? p.catches : p.shoots,
       age: p.birthdate ? ageOn(p.birthdate, today) : null,
       heightIn: p.heightIn,
       tags: p.rookie ? [{ code: 'R', meaning: 'Rookie' }] : undefined,

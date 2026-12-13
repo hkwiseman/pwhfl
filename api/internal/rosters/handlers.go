@@ -94,6 +94,10 @@ func TeamsHandler(db Reader, logger *slog.Logger) http.Handler {
 			serverError(w, logger, "listing teams", err)
 			return
 		}
+		if len(teams) == 0 {
+			writeError(w, logger, http.StatusNotFound, "no rosters have been imported for that season")
+			return
+		}
 		out := TeamsResponse{Season: season, Teams: make([]Team, 0, len(teams))}
 		for _, t := range teams {
 			out.Teams = append(out.Teams, team(t))

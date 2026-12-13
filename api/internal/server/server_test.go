@@ -15,12 +15,12 @@ type okDB struct{}
 
 func (okDB) Ping(context.Context) error { return nil }
 
-// emptyRosters answers every roster question with "not found".
+// emptyRosters has one team and no rosters.
 type emptyRosters struct{}
 
 func (emptyRosters) LatestSeason(context.Context) (int, error) { return 11, nil }
 func (emptyRosters) Teams(context.Context, int) ([]store.Team, error) {
-	return nil, nil
+	return []store.Team{{ID: 3, Code: "MTL", Name: "Montréal Victoire"}}, nil
 }
 func (emptyRosters) Roster(context.Context, int, string) (store.TeamRoster, error) {
 	return store.TeamRoster{}, store.ErrNotFound

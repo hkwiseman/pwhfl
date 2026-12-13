@@ -32,6 +32,15 @@ describe('RosterTable', () => {
     expect(within(table).queryByRole('button')).toBeNull()
   })
 
+  it('marks a blank jersey as not listed, but keeps 0 and 00', () => {
+    const p = (id: string, number: string) => ({ id, number, name: `P ${id}`, position: 'C', shoots: 'L' as const, age: 26, heightIn: 68 })
+    render(<RosterTable caption="Roster" fantasy={false} groups={[{ label: 'Forwards', players: [p('a', ''), p('b', '0'), p('c', '00')] }]} />)
+    const heads = screen.getAllByRole('rowheader').filter((h) => h.textContent?.includes('P '))
+    expect(heads[0]).toHaveTextContent('not listed')
+    expect(heads[1]).toHaveTextContent(/^Number 0P b$/)
+    expect(heads[2]).toHaveTextContent(/^Number 00P c$/)
+  })
+
   it('opens the player card from a name when onSelect is given', () => {
     const onSelect = vi.fn()
     const ava = { id: 'a', number: '7', name: 'Ava L', position: 'C', shoots: 'L' as const, age: 26, heightIn: 68, fpg: '2.20' }

@@ -9,12 +9,17 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/hkwiseman/pwhfl/api/internal/feed"
 	"github.com/hkwiseman/pwhfl/api/internal/store"
 )
+
+// teamCodeRE is what a team code must look like after upper-casing. The
+// roster API accepts the same shape.
+var teamCodeRE = regexp.MustCompile(`^[A-Z]{2,4}$`)
 
 // Feed is the part of feed.Client the roster import uses. Tests can pass a
 // feed.Client pointed at saved responses.
@@ -76,9 +81,14 @@ func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger
 	}
 	codes := map[string]int{}
 	for _, t := range teams {
-		code := strings.TrimSpace(t.Code)
+		// Codes are stored upper case and must look like the league's (MTL,
+		// NY), because the site finds teams by code in its addresses.
+		code := strings.ToUpper(strings.TrimSpace(t.Code))
 		if t.ID <= 0 || code == "" || strings.TrimSpace(t.Name) == "" {
 			return out, fmt.Errorf("team %d has a missing ID, code or name", t.ID)
+		}
+		if !teamCodeRE.MatchString(code) {
+			return out, fmt.Errorf("team %d has the code %q; expected 2 to 4 letters", t.ID, t.Code)
 		}
 		if other, dup := codes[code]; dup {
 			return out, fmt.Errorf("teams %d and %d share the code %s", other, t.ID, code)

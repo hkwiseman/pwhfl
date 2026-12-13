@@ -108,10 +108,13 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 			r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
 			f.rosters[6] = r
 		},
-		"unknown position":    func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
-		"duplicate team code": func(f *fakeFeed) { f.teams[1].Code = "MTL" },
-		"no teams":            func(f *fakeFeed) { f.teams = nil },
-		"roster fetch fails":  func(f *fakeFeed) { delete(f.rosters, 6) },
+		"unknown position":     func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
+		"duplicate team code":  func(f *fakeFeed) { f.teams[1].Code = "MTL" },
+		"codes differ by case": func(f *fakeFeed) { f.teams[1].Code = "mtl" },
+		"code with a digit":    func(f *fakeFeed) { f.teams[1].Code = "TO1" },
+		"code too long":        func(f *fakeFeed) { f.teams[1].Code = "TORON" },
+		"no teams":             func(f *fakeFeed) { f.teams = nil },
+		"roster fetch fails":   func(f *fakeFeed) { delete(f.rosters, 6) },
 	}
 	for name, breakIt := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -121,6 +124,18 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 				t.Error("want an error, got none")
 			}
 		})
+	}
+}
+
+func TestFetchRostersUpperCasesTeamCodes(t *testing.T) {
+	f := twoTeams()
+	f.teams[1].Code = " tor "
+	season, err := FetchRosters(context.Background(), f, 11, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := season.Teams[1].Code; got != "TOR" {
+		t.Errorf("code = %q, want TOR", got)
 	}
 }
 

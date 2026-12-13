@@ -98,7 +98,7 @@ export function RosterTable({
                 <th scope="row">
                   <span className="jersey">
                     <span className="visually-hidden">Number </span>
-                    {p.number}
+                    {p.number === '' ? <Missing /> : p.number}
                   </span>
                   {onSelect ? (
                     <button type="button" className="roster-name" aria-haspopup="dialog" onClick={() => onSelect(p)}>

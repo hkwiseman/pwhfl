@@ -24,11 +24,16 @@ const roster = {
 }
 
 /** Answers /api/teams and /api/teams/{code}/roster like the Go API. */
-function mockApi(rosterStatus = 200) {
+function mockApi(rosterStatus = 200, rosterSeason = 11) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
-      const body = url === '/api/teams' ? { season: 11, teams: [mtl, sea] } : rosterStatus === 200 ? roster : { error: 'no such team' }
+      const body =
+        url === '/api/teams'
+          ? { season: 11, teams: [mtl, sea] }
+          : rosterStatus === 200
+            ? { ...roster, season: rosterSeason }
+            : { error: 'no such team' }
       const status = url === '/api/teams' ? 200 : rosterStatus
       return Promise.resolve(new Response(JSON.stringify(body), { status }))
     }),
@@ -54,6 +59,16 @@ describe('RostersPage', () => {
     const link = within(east).getByRole('link', { name: /Montréal Victoire/ })
     expect(link).toHaveAttribute('href', '/rosters/MTL')
     expect(screen.getByRole('region', { name: 'Western Conference' })).toHaveTextContent('Seattle Torrent')
+  })
+
+  it('leaves out the team links if the two requests got different seasons', async () => {
+    mockApi(200, 12)
+    render(<RostersPage code="mtl" />)
+    expect(await screen.findByRole('heading', { level: 1, name: /Montréal Victoire/ })).toBeInTheDocument()
+    // Let both requests settle before checking.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('navigation', { name: 'Teams' })).toBeNull()
   })
 
   it('shows a team roster grouped by position, without fantasy points', async () => {

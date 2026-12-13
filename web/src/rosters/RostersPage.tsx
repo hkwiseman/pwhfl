@@ -106,7 +106,10 @@ function TeamRoster({ code, teams }: { code: string; teams: Load<TeamsBody> }) {
 
   return (
     <>
-      {teams.kind === 'ok' && (
+      {/* Both requests ask for the newest season; if an import of a new
+          season landed between them, the team links would be for the
+          wrong season, so leave them out. */}
+      {teams.kind === 'ok' && (roster.kind !== 'ok' || roster.data.season === teams.data.season) && (
         <PillNav
           label="Teams"
           current={`/rosters/${code}`}

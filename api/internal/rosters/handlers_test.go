@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -198,5 +199,46 @@ func TestDatabaseErrorsStayPrivate(t *testing.T) {
 		if strings.Contains(rec.Body.String(), "10.0.0.5") {
 			t.Errorf("error details leaked to the client: %s", rec.Body)
 		}
+	}
+}
+
+// Jerseys too long for an integer, or blank, sort last instead of
+// breaking the whole roster.
+func TestRosterOddJerseys(t *testing.T) {
+	st := seed(t)
+	mtl := store.Team{ID: 3, Code: "MTL", Name: "Montréal Victoire"}
+	_, err := st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
+		SeasonID: 7, Teams: []store.Team{mtl},
+		Players: []store.Player{
+			{ID: 31, FirstName: "Marie-Philip", LastName: "Poulin", TeamID: 3, Jersey: "2147483648", Position: "C"},
+			{ID: 28, FirstName: "Ann-Renée", LastName: "Desbiens", TeamID: 3, Jersey: "35", Position: "G"},
+			{ID: 90, FirstName: "Double", LastName: "Zero", TeamID: 3, Jersey: "", Position: "G"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, RosterHandler(st, quiet()), "GET /api/teams/{code}/roster", "/api/teams/MTL/roster?season=7")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var body RosterResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var jerseys []string
+	for _, p := range body.Players {
+		jerseys = append(jerseys, fmt.Sprintf("%q", p.Jersey))
+	}
+	if got := strings.Join(jerseys, " "); got != `"35" "" "2147483648"` {
+		t.Errorf("jersey order = %s, want \"35\" \"\" \"2147483648\"", got)
+	}
+}
+
+func TestTeamsForASeasonNeverImported(t *testing.T) {
+	st := seed(t)
+	rec := get(t, TeamsHandler(st, quiet()), "GET /api/teams", "/api/teams?season=5")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404 (body %s)", rec.Code, rec.Body)
 	}
 }
