@@ -20,8 +20,10 @@ CREATE TABLE news_sources (
     teasers_allowed  boolean NOT NULL DEFAULT false,
     enabled          boolean NOT NULL DEFAULT false,
     -- Who agreed, when, and where the email is kept. Required to enable;
-    -- blank or whitespace-only notes are refused.
-    permission_note  text CHECK (permission_note ~ '\S'),
+    -- blank or whitespace-only notes are refused. The class lists Unicode
+    -- spaces by hand (the same set as Go's unicode.IsSpace), because \S
+    -- depends on the database's collation and lets a no-break space through.
+    permission_note  text CHECK (permission_note ~ '[^[:space:]\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]'),
     -- Conditional-request headers from the last successful fetch.
     etag             text,
     last_modified    text,
