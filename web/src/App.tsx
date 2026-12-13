@@ -3,6 +3,7 @@
 
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
+import { NewsPage } from './news/NewsPage'
 import { RostersPage } from './rosters/RostersPage'
 import { StyleGuide } from './styleguide/StyleGuide'
 
@@ -14,6 +15,7 @@ export function App() {
 /** Picks the page for a URL path. Each page is a full page load for now. */
 export function route(pathname: string) {
   if (pathname === '/style-guide') return <StyleGuide />
+  if (pathname === '/news' || pathname === '/news/') return <NewsPage />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
   const team = /^\/rosters\/([A-Za-z]{2,4})\/?$/.exec(pathname)
   if (team) return <RostersPage code={team[1]} />

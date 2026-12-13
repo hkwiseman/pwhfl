@@ -1,0 +1,83 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
+/* News: link-out story cards in a list, separated by thin rules. */
+
+.news-note {
+  margin-top: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.story-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-list > li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.story {
+  padding-block: var(--space-3);
+}
+
+.story__meta {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.story__source {
+  font-weight: var(--weight-medium);
+}
+
+.story__title {
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: var(--leading-tight);
+}
+
+.story__title a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.story__title a:hover {
+  text-decoration: underline;
+}
+
+.story__teaser {
+  margin: var(--space-1) 0 0;
+}
+
+.story__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story__tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-small);
+  text-decoration: none;
+}
+
+.story__tag--player {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+}
+
+.news-more {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  text-align: center;
+}

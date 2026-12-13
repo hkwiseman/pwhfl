@@ -109,7 +109,8 @@ export function parseRoster(body: unknown): RosterBody | null {
 
 export const TIMEOUT_MS = 8_000
 
-async function getJson<T>(
+/** GETs `url` and checks the body with `parse`. Shared by the other API clients. */
+export async function getJson<T>(
   url: string,
   parse: (body: unknown) => T | null,
   signal: AbortSignal | undefined,
