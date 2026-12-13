@@ -1,6 +1,9 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// @vitest-environment node
+
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Rollup } from 'vite'
 import { BUNDLE_NOTICE, bundleNotice } from './bundleNotice.ts'
@@ -23,8 +26,14 @@ describe('bundleNotice', () => {
     expect(bundle['logo.svg']).toMatchObject({ source: '<svg/>' })
   })
 
-  it('names the licensor and license', () => {
-    expect(BUNDLE_NOTICE).toMatch(/^\/\*! .*Copyright 2026 Harrison Kyle Wiseman/)
-    expect(BUNDLE_NOTICE).toContain('PolyForm Noncommercial 1.0.0')
+  it('carries the Required Notice from LICENSE and the license URL', () => {
+    expect(BUNDLE_NOTICE).toMatch(/^\/\*! .* \*\/\n$/)
+    const license = readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8')
+    const requiredNotice = license.split('\n')[0]
+    expect(requiredNotice).toMatch(/^Required Notice: /)
+    expect(BUNDLE_NOTICE).toContain(requiredNotice)
+    expect(BUNDLE_NOTICE).toContain(
+      'PolyForm Noncommercial 1.0.0 https://polyformproject.org/licenses/noncommercial/1.0.0',
+    )
   })
 })

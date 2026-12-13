@@ -5,9 +5,11 @@ import type { Plugin } from 'vite'
 
 // The minifier strips comments, so this plugin adds the copyright and license
 // notice to the top of every built .js and .css file after minification.
+// It carries the Required Notice line from LICENSE and the license's URL.
 export const BUNDLE_NOTICE =
-  '/*! PWHL Fantasy | Copyright 2026 Harrison Kyle Wiseman | ' +
-  'PolyForm Noncommercial 1.0.0 | https://github.com/hkwiseman/pwhfl */\n'
+  '/*! PWHL Fantasy | Required Notice: Copyright 2026 Harrison Kyle Wiseman ' +
+  '(https://github.com/hkwiseman/pwhfl) | License: PolyForm Noncommercial 1.0.0 ' +
+  'https://polyformproject.org/licenses/noncommercial/1.0.0 */\n'
 
 export function bundleNotice(): Plugin {
   return {

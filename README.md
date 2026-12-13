@@ -193,11 +193,13 @@ Copyright 2026 Harrison Kyle Wiseman
 SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ```
 
-CI fails if a `.go`, `.ts`, `.tsx`, `.js`, `.css`, `.py` or `.sh` file is
-missing it. Run `scripts/check-license.sh` to check locally. Files generated
-by tools ("Code generated ... DO NOT EDIT."), JSON test fixtures and the
-SQL migrations don't carry it. The production build also puts a one-line
-copyright notice at the top of every JS and CSS file it emits.
+CI fails if a `.go`, `.ts`, `.tsx`, `.js`, `.css`, `.py` or `.sh` file
+doesn't start with it (after a `#!` line, if any). Run
+`scripts/check-license.sh` to check locally. Generated Go files ("Code
+generated ... DO NOT EDIT."), JSON test fixtures and the SQL migrations
+don't carry it. The production build also puts the Required Notice and the
+license URL in a one-line comment at the top of every JS and CSS file it
+emits.
 
 ### Third-party code
 

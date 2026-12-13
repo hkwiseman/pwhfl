@@ -8,14 +8,19 @@
 #     unmodified PolyForm Noncommercial 1.0.0 text. The SHA-256 below is of
 #     https://polyformproject.org/licenses/noncommercial/1.0.0.txt
 #     as published (4,563 bytes).
-#  2. Every tracked source file (.go .ts .tsx .js .css .py .sh) has the
-#     two-line copyright and SPDX header within its first five lines.
-#     Generated files ("Code generated ... DO NOT EDIT.") are skipped.
+#  2. Every tracked source file (.go .ts .tsx .js .css .py .sh) starts with
+#     the two-line copyright and SPDX header as comment lines, right after a
+#     #! line if there is one. Go files marked generated (a first line of
+#     "// Code generated ... DO NOT EDIT.") are skipped.
 #
-# To fix a missing header, add these two lines at the top of the file
-# (after a #! line if it has one), in that language's comment style:
-#   Copyright 2026 Harrison Kyle Wiseman
-#   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# To fix a missing header, add the two lines for that file type at the top
+# (after a #! line if it has one):
+#   .go .ts .tsx .js   // Copyright 2026 Harrison Kyle Wiseman
+#                      // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#   .css               /* Copyright 2026 Harrison Kyle Wiseman
+#                       * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+#   .py .sh            # Copyright 2026 Harrison Kyle Wiseman
+#                      # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -35,7 +40,15 @@ if [[ -n "$(sed -n 2p LICENSE)" ]]; then
   echo "LICENSE: line 2 must be blank"
   failed=1
 fi
-actual=$(tail -n +3 LICENSE | sha256sum | cut -d' ' -f1)
+# Linux has sha256sum; older macOS only has shasum.
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi
+}
+actual=$(tail -n +3 LICENSE | sha256 | cut -d' ' -f1)
 if [[ "$actual" != "$polyform_sha256" ]]; then
   echo "LICENSE: the PolyForm text was changed (sha256 $actual)"
   failed=1
@@ -43,11 +56,22 @@ fi
 
 missing=0
 while IFS= read -r -d '' file; do
-  top=$(head -n 5 "$file")
-  if grep -qE 'Code generated .* DO NOT EDIT\.' <<<"$top"; then
+  case "$file" in
+    *.go | *.ts | *.tsx | *.js) want1="// $copyright" want2="// $spdx" ;;
+    *.css) want1="/* $copyright" want2=" * $spdx */" ;;
+    *) want1="# $copyright" want2="# $spdx" ;;
+  esac
+  first=$(head -n 1 "$file")
+  if [[ "$file" == *.go && "$first" =~ ^//\ Code\ generated\ .*\ DO\ NOT\ EDIT\.$ ]]; then
     continue
   fi
-  if ! grep -qF "$copyright" <<<"$top" || ! grep -qF "$spdx" <<<"$top"; then
+  start=1
+  if [[ "$first" == '#!'* ]]; then
+    start=2
+  fi
+  line1=$(sed -n "${start}p" "$file")
+  line2=$(sed -n "$((start + 1))p" "$file")
+  if [[ "$line1" != "$want1" || "$line2" != "$want2" ]]; then
     echo "missing license header: $file"
     missing=$((missing + 1))
   fi
