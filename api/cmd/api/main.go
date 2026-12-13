@@ -12,6 +12,11 @@
 //	api import-rosters -season 11   # load teams, players and coaches from the feed
 //	api import-games -season 8      # load every final game's box score (rosters first)
 //	api verify-games -season 8      # compare the saved games with the feed's season totals
+//
+// For a past season with mid-season moves, run import-rosters, then
+// import-games, then import-rosters again: players the feed lists on two
+// teams are left off until their games are saved, then placed on the team
+// of their last game (see importer.Placement).
 package main
 
 import (

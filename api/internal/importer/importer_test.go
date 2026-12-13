@@ -76,7 +76,7 @@ func twoTeams() *fakeFeed {
 }
 
 func TestFetchRostersConvertsFields(t *testing.T) {
-	season, err := FetchRosters(context.Background(), twoTeams(), 11, quietLogger())
+	season, err := FetchRosters(context.Background(), twoTeams(), 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,9 +106,9 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 			r.Staff = nil
 			f.rosters[6] = r
 		},
-		"player on two teams": func(f *fakeFeed) {
+		"player twice on one team": func(f *fakeFeed) {
 			r := f.rosters[6]
-			r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
+			r.Players = append(r.Players, player(61, "Renata", "Fast", feed.RightDefense, "14", 6))
 			f.rosters[6] = r
 		},
 		"unknown position":     func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
@@ -123,7 +123,7 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := twoTeams()
 			breakIt(f)
-			if _, err := FetchRosters(context.Background(), f, 11, quietLogger()); err == nil {
+			if _, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger()); err == nil {
 				t.Error("want an error, got none")
 			}
 		})
@@ -133,7 +133,7 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 func TestFetchRostersUpperCasesTeamCodes(t *testing.T) {
 	f := twoTeams()
 	f.teams[1].Code = " tor "
-	season, err := FetchRosters(context.Background(), f, 11, quietLogger())
+	season, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestFetchRostersSkipsRepeatedStaffJob(t *testing.T) {
 	r := f.rosters[3]
 	r.Staff = append(r.Staff, r.Staff[0])
 	f.rosters[3] = r
-	season, err := FetchRosters(context.Background(), f, 11, quietLogger())
+	season, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +346,61 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	}
 	if first != "Marie-Philip" || height != 68 || shoots != "L" || birth != "1999-03-04" {
 		t.Errorf("after a blank import: %s, height %d, shoots %s, born %s; want Marie-Philip, 68, L, 1999-03-04", first, height, shoots, birth)
+	}
+}
+
+// traded lists Poulin (31) on both Montréal and Toronto, as past seasons'
+// rosters do after a mid-season move.
+func traded() *fakeFeed {
+	f := twoTeams()
+	r := f.rosters[6]
+	r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
+	f.rosters[6] = r
+	return f
+}
+
+func spotTeam(t *testing.T, season store.SeasonRosters, id int) int {
+	t.Helper()
+	for _, p := range season.Players {
+		if p.ID == id {
+			return p.TeamID
+		}
+	}
+	return 0
+}
+
+func TestPlayerOnTwoTeams(t *testing.T) {
+	ctx := context.Background()
+
+	// No games saved yet: she's left off for now.
+	season, err := FetchRosters(ctx, traded(), 5, Placement{}, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spotTeam(t, season, 31); got != 0 || len(season.Players) != 4 {
+		t.Errorf("no games: Poulin placed on team %d, %d players; want left off, 4 players", got, len(season.Players))
+	}
+
+	// Her last game was for Toronto: she goes on Toronto, once.
+	season, err = FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 6, 61: 6}}, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spotTeam(t, season, 31); got != 6 || len(season.Players) != 5 {
+		t.Errorf("last game for TOR: Poulin on team %d, %d players; want team 6 and 5 players", got, len(season.Players))
+	}
+	season, err = FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 3}}, quietLogger())
+	if err != nil || spotTeam(t, season, 31) != 3 {
+		t.Errorf("last game for MTL: err %v, team %d", err, spotTeam(t, season, 31))
+	}
+
+	// The season has games but none of hers, or her last game was for a
+	// third team: stop rather than guess.
+	if _, err := FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{61: 6}}, quietLogger()); err == nil {
+		t.Error("no games of hers in a season with games: want an error")
+	}
+	if _, err := FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 9}}, quietLogger()); err == nil {
+		t.Error("last game for an unlisted team: want an error")
 	}
 }
 
