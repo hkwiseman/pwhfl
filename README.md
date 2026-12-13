@@ -317,3 +317,25 @@ under MPL-2.0, CC-BY-4.0 or the Python license; they are never distributed
 with the site. The Rink Sans web fonts in `web/src/fonts/` are a modified
 version of Lato and stay under the SIL Open Font License
 (`web/src/fonts/OFL.txt`).
+
+## News headlines
+
+The API reads publishers' RSS feeds and shows link-out cards: headline,
+source, date and (only where the publisher allows it) a short teaser.
+Article text and publisher images are never stored.
+
+Every source starts **switched off**. Switch one on only after the
+publisher has agreed in writing, and record who agreed:
+
+```sh
+docker compose run --rm api news-sources
+docker compose run --rm api enable-source -slug pwhl -permission "Jane Doe, PWHL media, email 2026-12-14" [-teasers]
+docker compose run --rm api fetch-news       # read enabled feeds once, now
+docker compose run --rm api disable-source -slug pwhl   # takedown: hides its stories at once
+```
+
+The running API also reads enabled feeds every 30 minutes.
+
+| Variable             | Example                                     |
+| -------------------- | ------------------------------------------- |
+| `NEWS_POLL_INTERVAL` | `30m` (default), `1h`, or `off`; at least 5m |

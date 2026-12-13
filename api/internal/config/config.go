@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds every setting the API reads at startup.
@@ -25,14 +26,24 @@ type Config struct {
 	// client refuses to start without them.
 	FeedURL string
 	FeedKey string
+	// NewsPollInterval is how often the server reads enabled news feeds.
+	// Zero turns polling off. Set with NEWS_POLL_INTERVAL ("30m", "1h" or
+	// "off"); the default is 30 minutes and the shortest allowed is 5.
+	NewsPollInterval time.Duration
 }
+
+// DefaultNewsPoll and MinNewsPoll bound NEWS_POLL_INTERVAL.
+const (
+	DefaultNewsPoll = 30 * time.Minute
+	MinNewsPoll     = 5 * time.Minute
+)
 
 // Load reads settings using getenv (os.Getenv in production, a map in tests).
 // It returns an error naming every missing or invalid setting at once, so a
 // misconfigured deploy fails fast with one clear message.
 func Load(getenv func(string) string) (Config, error) {
 	var errs []error
-	cfg := Config{Port: 8080}
+	cfg := Config{Port: 8080, NewsPollInterval: DefaultNewsPoll}
 
 	if v := getenv("PORT"); v != "" {
 		p, err := strconv.Atoi(v)
@@ -52,6 +63,19 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.FeedKey = getenv("PWHL_FEED_KEY")
 	if cfg.FeedURL != "" && !strings.HasPrefix(cfg.FeedURL, "https://") {
 		errs = append(errs, fmt.Errorf("PWHL_FEED_URL must start with https://, got %q", cfg.FeedURL))
+	}
+
+	switch v := getenv("NEWS_POLL_INTERVAL"); v {
+	case "":
+	case "off":
+		cfg.NewsPollInterval = 0
+	default:
+		d, err := time.ParseDuration(v)
+		if err != nil || d < MinNewsPoll {
+			errs = append(errs, fmt.Errorf("NEWS_POLL_INTERVAL must be \"off\" or a duration of at least 5m, got %q", v))
+		} else {
+			cfg.NewsPollInterval = d
+		}
 	}
 
 	return cfg, errors.Join(errs...)
