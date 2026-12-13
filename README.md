@@ -163,7 +163,10 @@ Season 11 is 2026-27. The import is safe to re-run. Players and coaches are
 matched by the feed's IDs, so a re-run updates rows instead of adding
 copies. A traded player's existing row moves to the new team. Players who
 left a roster are removed from that season's roster, but their player row
-stays for history. The whole season is saved in one transaction: if any
+stays for history. Other seasons' rosters are never touched, but a
+person's or team's details (name, height, city) are shared across seasons,
+so they show whatever the last import filled in; importing an old season
+after a new one can bring back an old spelling. The whole season is saved in one transaction: if any
 team's roster fails to download or looks wrong, nothing changes. "Looks
 wrong" includes a response that echoes a different season or team than we
 asked for, and a team with no players or no staff. Two imports of the same
