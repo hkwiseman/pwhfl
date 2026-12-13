@@ -7,14 +7,27 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/hkwiseman/pwhfl/api/internal/store"
 )
 
 type okDB struct{}
 
 func (okDB) Ping(context.Context) error { return nil }
 
+// emptyRosters answers every roster question with "not found".
+type emptyRosters struct{}
+
+func (emptyRosters) LatestSeason(context.Context) (int, error) { return 11, nil }
+func (emptyRosters) Teams(context.Context, int) ([]store.Team, error) {
+	return nil, nil
+}
+func (emptyRosters) Roster(context.Context, int, string) (store.TeamRoster, error) {
+	return store.TeamRoster{}, store.ErrNotFound
+}
+
 func TestRoutes(t *testing.T) {
-	router := NewRouter(Deps{DB: okDB{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 
 	tests := []struct {
 		method, path string
@@ -23,6 +36,9 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/api/health", http.StatusOK},
 		{http.MethodPost, "/api/health", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/nope", http.StatusNotFound},
+		{http.MethodGet, "/api/teams", http.StatusOK},
+		{http.MethodPost, "/api/teams", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/teams/MTL/roster", http.StatusNotFound},
 	}
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

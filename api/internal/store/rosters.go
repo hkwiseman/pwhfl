@@ -170,3 +170,111 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 		return nil
 	})
 }
+
+// ErrNotFound is returned when a requested row doesn't exist.
+var ErrNotFound = errors.New("store: not found")
+
+// LatestSeason returns the highest season ID that has teams saved, or
+// ErrNotFound when nothing has been imported yet.
+func (st *Store) LatestSeason(ctx context.Context) (int, error) {
+	var season *int
+	if err := st.pool.QueryRow(ctx, `SELECT max(season_id) FROM season_teams`).Scan(&season); err != nil {
+		return 0, fmt.Errorf("finding latest season: %w", err)
+	}
+	if season == nil {
+		return 0, ErrNotFound
+	}
+	return *season, nil
+}
+
+// Teams lists a season's teams, sorted by name.
+func (st *Store) Teams(ctx context.Context, seasonID int) ([]Team, error) {
+	rows, err := st.pool.Query(ctx, `
+		SELECT t.id, t.code, t.name, t.city, t.nickname, s.conference
+		FROM season_teams s JOIN teams t ON t.id = s.team_id
+		WHERE s.season_id = $1
+		ORDER BY t.name`, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("listing teams: %w", err)
+	}
+	teams, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Team, error) {
+		var t Team
+		err := r.Scan(&t.ID, &t.Code, &t.Name, &t.City, &t.Nickname, &t.Conference)
+		return t, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing teams: %w", err)
+	}
+	return teams, nil
+}
+
+// TeamRoster is one team's players and staff for a season.
+type TeamRoster struct {
+	Team    Team
+	Players []Player // sorted by jersey number, then last name
+	Staff   []Staff  // sorted by role, then last name
+}
+
+// Roster returns a team's roster for a season, finding the team by its
+// code (case-insensitive). It returns ErrNotFound when that team didn't
+// play in that season.
+func (st *Store) Roster(ctx context.Context, seasonID int, code string) (TeamRoster, error) {
+	var out TeamRoster
+	t := &out.Team
+	err := st.pool.QueryRow(ctx, `
+		SELECT t.id, t.code, t.name, t.city, t.nickname, s.conference
+		FROM season_teams s JOIN teams t ON t.id = s.team_id
+		WHERE s.season_id = $1 AND upper(t.code) = upper($2)`, seasonID, code).
+		Scan(&t.ID, &t.Code, &t.Name, &t.City, &t.Nickname, &t.Conference)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, ErrNotFound
+	}
+	if err != nil {
+		return out, fmt.Errorf("finding team %q: %w", code, err)
+	}
+
+	// Jerseys are text so "00" and "0" stay different. Sort them as
+	// numbers (with "00" after "0"), and put anything non-numeric last.
+	rows, err := st.pool.Query(ctx, `
+		SELECT p.id, p.first_name, p.last_name, p.shoots, p.catches, p.birthdate, p.height_in,
+		       r.team_id, r.jersey, r.position, r.rookie, r.active
+		FROM roster_spots r JOIN players p ON p.id = r.player_id
+		WHERE r.season_id = $1 AND r.team_id = $2
+		ORDER BY CASE WHEN r.jersey ~ '^[0-9]+$' THEN r.jersey::integer END NULLS LAST,
+		         length(r.jersey), p.last_name, p.first_name, p.id`, seasonID, t.ID)
+	if err != nil {
+		return out, fmt.Errorf("listing %s players: %w", t.Code, err)
+	}
+	out.Players, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Player, error) {
+		var p Player
+		var height *int16
+		err := r.Scan(&p.ID, &p.FirstName, &p.LastName, &p.Shoots, &p.Catches, &p.Birthdate, &height,
+			&p.TeamID, &p.Jersey, &p.Position, &p.Rookie, &p.Active)
+		if height != nil {
+			h := int(*height)
+			p.HeightIn = &h
+		}
+		return p, err
+	})
+	if err != nil {
+		return out, fmt.Errorf("listing %s players: %w", t.Code, err)
+	}
+
+	rows, err = st.pool.Query(ctx, `
+		SELECT s.id, s.first_name, s.last_name, ts.team_id, ts.role
+		FROM team_staff ts JOIN staff s ON s.id = ts.staff_id
+		WHERE ts.season_id = $1 AND ts.team_id = $2
+		ORDER BY ts.role, s.last_name, s.first_name`, seasonID, t.ID)
+	if err != nil {
+		return out, fmt.Errorf("listing %s staff: %w", t.Code, err)
+	}
+	out.Staff, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Staff, error) {
+		var m Staff
+		err := r.Scan(&m.ID, &m.FirstName, &m.LastName, &m.TeamID, &m.Role)
+		return m, err
+	})
+	if err != nil {
+		return out, fmt.Errorf("listing %s staff: %w", t.Code, err)
+	}
+	return out, nil
+}
