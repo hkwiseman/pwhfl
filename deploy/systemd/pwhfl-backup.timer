@@ -1,0 +1,12 @@
+# Nightly backup at 3:30 AM Pacific, after the night's games are final.
+# Persistent=true runs a missed backup at boot if the server was off.
+[Unit]
+Description=Nightly PWHL Fantasy database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 America/Los_Angeles
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -138,6 +138,7 @@ jobs:
     name: Production stack
     # Builds compose.prod.yaml and checks it over HTTPS on localhost:
     # redirect, security headers, caching, API through Caddy, closed ports.
+    # Then backs up, wipes and restores the database and compares the data.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,3 +148,9 @@ jobs:
         run: docker run --rm -v "$PWD/web:/w:ro" caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 caddy fmt --diff /w/Caddyfile
       - name: Smoke test
         run: scripts/smoke-prod.sh
+      - name: Backup and restore round trip
+        # Reuses the images the smoke test built.
+        run: |
+          docker tag pwhfl-smoke-api pwhfl-backuptest-api
+          docker tag pwhfl-smoke-web pwhfl-backuptest-web
+          SMOKE_BUILD=0 scripts/test-backup.sh
