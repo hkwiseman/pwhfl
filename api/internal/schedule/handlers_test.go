@@ -65,7 +65,7 @@ func seed(t *testing.T) *store.Store {
 		final(g(102, 1, 2, day(6, 19)), 2, 1, "Final SO", true, true), // BOS beats MIN in a shootout
 		final(g(103, 2, 3, day(8, 19)), 4, 3, "Final OT", true, false),
 		live, tbd, takeover,
-	}, false)
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

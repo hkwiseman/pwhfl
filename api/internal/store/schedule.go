@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,9 +42,17 @@ type ScheduleChanges struct {
 	Moved     []int // games whose start time or TBD flag changed
 }
 
-// ErrScheduleDrops is returned when an import would remove saved games and
-// dropping wasn't allowed. Nothing is saved.
+// ErrScheduleDrops is returned when an import would remove saved games
+// that weren't approved for removal. Nothing is saved.
 var ErrScheduleDrops = errors.New("store: the schedule no longer lists some saved games")
+
+// ErrOtherSeasonGame is returned when an import lists a game ID that is
+// saved under a different season. Nothing is saved.
+var ErrOtherSeasonGame = errors.New("store: a game ID is already saved under another season")
+
+// scheduleLockKey namespaces the per-season advisory lock that serializes
+// schedule replacements ("SCHD").
+const scheduleLockKey = 0x53434844
 
 // ErrEmptySchedule is returned when asked to save a season with no games,
 // which would wipe its schedule.
@@ -55,15 +64,26 @@ var ErrEmptySchedule = errors.New("store: refusing to save an empty schedule")
 // be in that season's season_teams (import the rosters first).
 //
 // Removing saved games is refused with ErrScheduleDrops, and nothing is
-// saved, unless allowDrops is true: a feed response that is missing games
-// is likelier than real cancellations. The changes are returned either way.
-func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games []ScheduleGame, allowDrops bool) (ScheduleChanges, error) {
+// saved, unless every game it would remove is in allowDrops: a feed
+// response that is missing games is likelier than real cancellations, and
+// approving the exact IDs means a later, different response can't remove
+// games nobody reviewed. A game ID saved under another season is refused
+// with ErrOtherSeasonGame. The changes are returned either way, but they
+// were only saved when the error is nil.
+//
+// Replacements of the same season run one at a time (a transaction-scoped
+// advisory lock), so two imports can't each save part of a schedule.
+func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games []ScheduleGame, allowDrops []int) (ScheduleChanges, error) {
 	var ch ScheduleChanges
 	if len(games) == 0 {
 		return ch, ErrEmptySchedule
 	}
 	err := pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
 		ch = ScheduleChanges{}
+
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, scheduleLockKey, seasonID); err != nil {
+			return fmt.Errorf("locking season %d schedule: %w", seasonID, err)
+		}
 
 		teams := map[int]bool{}
 		rows, err := tx.Query(ctx, `SELECT team_id FROM season_teams WHERE season_id = $1`, seasonID)
@@ -102,6 +122,27 @@ func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games 
 			return fmt.Errorf("reading saved schedule: %w", err)
 		}
 
+		gameIDs := make([]int, 0, len(games))
+		for _, g := range games {
+			gameIDs = append(gameIDs, g.ID)
+		}
+		rows, err = tx.Query(ctx, `
+			SELECT id, season_id FROM schedule_games WHERE id = ANY($1) AND season_id <> $2 ORDER BY id`, gameIDs, seasonID)
+		if err != nil {
+			return fmt.Errorf("checking game seasons: %w", err)
+		}
+		var otherID, otherSeason int
+		var others []string
+		if _, err := pgx.ForEachRow(rows, []any{&otherID, &otherSeason}, func() error {
+			others = append(others, fmt.Sprintf("game %d is saved under season %d", otherID, otherSeason))
+			return nil
+		}); err != nil {
+			return fmt.Errorf("checking game seasons: %w", err)
+		}
+		if len(others) > 0 {
+			return fmt.Errorf("%w: %s", ErrOtherSeasonGame, strings.Join(others, "; "))
+		}
+
 		seen := map[int]bool{}
 		for _, g := range games {
 			switch {
@@ -136,12 +177,18 @@ func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games 
 		for _, l := range [][]int{ch.Added, ch.Dropped, ch.NewFinals, ch.Moved} {
 			slices.Sort(l)
 		}
-		if len(ch.Dropped) > 0 && !allowDrops {
-			return fmt.Errorf("%w: %v", ErrScheduleDrops, ch.Dropped)
+		var unapproved []int
+		for _, id := range ch.Dropped {
+			if !slices.Contains(allowDrops, id) {
+				unapproved = append(unapproved, id)
+			}
+		}
+		if len(unapproved) > 0 {
+			return fmt.Errorf("%w: %v", ErrScheduleDrops, unapproved)
 		}
 
 		if len(ch.Dropped) > 0 {
-			if _, err := tx.Exec(ctx, `DELETE FROM schedule_games WHERE id = ANY($1)`, ch.Dropped); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM schedule_games WHERE season_id = $1 AND id = ANY($2)`, seasonID, ch.Dropped); err != nil {
 				return fmt.Errorf("removing dropped games: %w", err)
 			}
 		}

@@ -245,8 +245,9 @@ Start times come from the feed's `GameDateISO8601`, which has the right UTC
 offset (its `date_time_played` is local time wrongly marked as UTC). If the
 feed stops listing games that are already saved, the import saves nothing
 and lists them, since a partial response is likelier than real
-cancellations. If they really were cancelled, run it again with
-`-allow-drops`.
+cancellations. If they really were cancelled, run it again with exactly
+those game IDs, for example `-allow-drops 400,401`. If the feed then leaves
+out any other game, it stops again.
 
 | Table            | One row per                                                      |
 | ---------------- | ---------------------------------------------------------------- |
