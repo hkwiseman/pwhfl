@@ -349,6 +349,91 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	}
 }
 
+// oldNames is twoTeams as an older season might list it: 2024-style team
+// names, a player under an earlier name, a different coach spelling, and
+// a detail the newer import lacked.
+func oldNames() *fakeFeed {
+	f := twoTeams()
+	f.teams[0].Name, f.teams[0].Nickname = "PWHL Montreal", ""
+	mtl := f.rosters[3]
+	mtl.Players[2].LastName = "Old-Name"
+	mtl.Staff[0].FirstName = "K."
+	f.rosters[3] = mtl
+	return f
+}
+
+// Teams, players and coaches keep the newest season's details. Importing
+// an older season after a newer one adds its roster spots but renames
+// nothing; it only fills in details that were missing.
+func TestOlderSeasonDoesNotRename(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	newer := twoTeams()
+	tor := newer.rosters[6]
+	tor.Players[1].Height = "" // Woods has no height this season
+	newer.rosters[6] = tor
+	if _, err := Rosters(ctx, newer, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var team, nickname, last, coach string
+	var woodsHeight int
+	if err := pool.QueryRow(ctx, `
+		SELECT t.name, t.nickname, p.last_name, s.first_name, w.height_in
+		FROM teams t, players p, staff s, players w
+		WHERE t.id = 3 AND p.id = 33 AND s.id = 900 AND w.id = 62`).Scan(&team, &nickname, &last, &coach, &woodsHeight); err != nil {
+		t.Fatal(err)
+	}
+	if team != "Montréal Victoire" || nickname != "Victoire" || last != "Stacey" || coach != "Kori" {
+		t.Errorf("older season renamed rows: team %q %q, player %q, coach %q", team, nickname, last, coach)
+	}
+	if woodsHeight != 68 {
+		t.Errorf("older season didn't fill in a missing height: got %d, want 68", woodsHeight)
+	}
+	var spots int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM roster_spots WHERE season_id = 5`).Scan(&spots); err != nil {
+		t.Fatal(err)
+	}
+	if spots != 5 {
+		t.Errorf("season 5 roster spots = %d, want 5", spots)
+	}
+}
+
+// The other way round, a newer season's import does rename.
+func TestNewerSeasonRenames(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var team, last, coach string
+	if err := pool.QueryRow(ctx, `
+		SELECT t.name, p.last_name, s.first_name FROM teams t, players p, staff s
+		WHERE t.id = 3 AND p.id = 33 AND s.id = 900`).Scan(&team, &last, &coach); err != nil {
+		t.Fatal(err)
+	}
+	if team != "Montréal Victoire" || last != "Stacey" || coach != "Kori" {
+		t.Errorf("newer season didn't rename: team %q, player %q, coach %q", team, last, coach)
+	}
+	// Re-importing the newest season itself still updates names.
+	if _, err := Rosters(ctx, oldNames(), st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT name FROM teams WHERE id = 3`).Scan(&team); err != nil {
+		t.Fatal(err)
+	}
+	if team != "PWHL Montreal" {
+		t.Errorf("re-importing the newest season didn't update the team name: %q", team)
+	}
+}
+
 // withDepth adds n extra Montréal players (IDs 340 up) so tests can drop
 // more than a few at once.
 func withDepth(f *fakeFeed, n int) *fakeFeed {
