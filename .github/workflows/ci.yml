@@ -117,6 +117,10 @@ jobs:
           persist-credentials: false
       - name: Install
         run: npm ci
+      - name: Verify package signatures
+        # Same check as the Web job, here too because this job runs the
+        # installed packages itself and doesn't wait for that job.
+        run: npm audit signatures
       - name: Build
         run: npm run build
       - name: Test
