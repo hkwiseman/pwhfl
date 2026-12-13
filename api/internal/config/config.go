@@ -25,6 +25,10 @@ type Config struct {
 	// client refuses to start without them.
 	FeedURL string
 	FeedKey string
+	// KratosURL is Ory Kratos's public API, which the API asks who is
+	// signed in (for example http://kratos:4433). Optional: without it,
+	// routes that need a signed-in person answer 503.
+	KratosURL string
 }
 
 // Load reads settings using getenv (os.Getenv in production, a map in tests).
@@ -52,6 +56,11 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.FeedKey = getenv("PWHL_FEED_KEY")
 	if cfg.FeedURL != "" && !strings.HasPrefix(cfg.FeedURL, "https://") {
 		errs = append(errs, fmt.Errorf("PWHL_FEED_URL must start with https://, got %q", cfg.FeedURL))
+	}
+
+	cfg.KratosURL = getenv("KRATOS_PUBLIC_URL")
+	if cfg.KratosURL != "" && !strings.HasPrefix(cfg.KratosURL, "http://") && !strings.HasPrefix(cfg.KratosURL, "https://") {
+		errs = append(errs, fmt.Errorf("KRATOS_PUBLIC_URL must start with http:// or https://, got %q", cfg.KratosURL))
 	}
 
 	return cfg, errors.Join(errs...)

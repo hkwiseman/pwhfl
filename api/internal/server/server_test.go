@@ -42,6 +42,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/api/teams", http.StatusOK},
 		{http.MethodPost, "/api/teams", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/teams/MTL/roster", http.StatusNotFound},
+		{http.MethodGet, "/api/me", http.StatusServiceUnavailable}, // no Auth configured here
+		{http.MethodPost, "/api/me", http.StatusMethodNotAllowed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

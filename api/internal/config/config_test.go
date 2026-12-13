@@ -45,6 +45,16 @@ func TestLoad(t *testing.T) {
 			wantErrs: []string{"PWHL_FEED_URL must start with https://"},
 		},
 		{
+			name: "reads kratos url",
+			env:  map[string]string{"DATABASE_URL": "postgres://x", "KRATOS_PUBLIC_URL": "http://kratos:4433"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", KratosURL: "http://kratos:4433"},
+		},
+		{
+			name:     "kratos url must be http(s)",
+			env:      map[string]string{"DATABASE_URL": "postgres://x", "KRATOS_PUBLIC_URL": "kratos:4433"},
+			wantErrs: []string{"KRATOS_PUBLIC_URL must start with http:// or https://"},
+		},
+		{
 			name:     "missing database url",
 			env:      map[string]string{},
 			wantErrs: []string{"DATABASE_URL is required"},

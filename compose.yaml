@@ -34,6 +34,8 @@ services:
       # next to this one (see .env.example); it is never committed.
       PWHL_FEED_URL: ${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}
       PWHL_FEED_KEY: ${PWHL_FEED_KEY:-}
+      # Kratos's public API, asked who is signed in (see kratos/README.md).
+      KRATOS_PUBLIC_URL: http://kratos:4433
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

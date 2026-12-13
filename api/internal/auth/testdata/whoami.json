@@ -1,0 +1,57 @@
+{
+  "id": "e8bc8680-15f3-484e-8e9b-cc0118bb81bb",
+  "active": true,
+  "expires_at": "2027-01-12T11:35:48.482824Z",
+  "authenticated_at": "2026-12-13T11:35:48.482824Z",
+  "authenticator_assurance_level": "aal1",
+  "authentication_methods": [
+    {
+      "method": "password",
+      "aal": "aal1",
+      "completed_at": "2026-12-13T11:35:48.482824291Z"
+    }
+  ],
+  "issued_at": "2026-12-13T11:35:48.482824Z",
+  "identity": {
+    "id": "68928ffc-48ae-41b7-8d64-5f458f0f67dd",
+    "schema_id": "person",
+    "schema_url": "http://localhost:5173/auth/schemas/cGVyc29u",
+    "state": "active",
+    "state_changed_at": "2026-12-13T11:35:48.471829Z",
+    "traits": {
+      "email": "fixture@example.com"
+    },
+    "verifiable_addresses": [
+      {
+        "id": "bf486660-39f0-4c45-bc01-6123552df9e5",
+        "value": "fixture@example.com",
+        "verified": false,
+        "via": "email",
+        "status": "sent",
+        "created_at": "2026-12-13T11:35:48.475094Z",
+        "updated_at": "2026-12-13T11:35:48.475094Z"
+      }
+    ],
+    "recovery_addresses": [
+      {
+        "id": "f2ef2f01-328e-4761-919e-dd712b81339b",
+        "value": "fixture@example.com",
+        "via": "email",
+        "created_at": "2026-12-13T11:35:48.476989Z",
+        "updated_at": "2026-12-13T11:35:48.476989Z"
+      }
+    ],
+    "metadata_public": null,
+    "created_at": "2026-12-13T11:35:48.473579Z",
+    "updated_at": "2026-12-13T11:35:48.473579Z",
+    "organization_id": null
+  },
+  "devices": [
+    {
+      "id": "26606ceb-a2bf-4210-9487-e4cafbb07689",
+      "ip_address": "172.18.0.1:51518",
+      "user_agent": "Python-urllib/3.13",
+      "location": ""
+    }
+  ]
+}

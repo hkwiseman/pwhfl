@@ -28,6 +28,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hkwiseman/pwhfl/api/internal/auth"
 	"github.com/hkwiseman/pwhfl/api/internal/config"
 	"github.com/hkwiseman/pwhfl/api/internal/db"
 	"github.com/hkwiseman/pwhfl/api/internal/feed"
@@ -242,9 +243,20 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	deps := server.Deps{DB: pool, Rosters: store.New(pool), Logger: logger}
+	if cfg.KratosURL == "" {
+		logger.Warn("KRATOS_PUBLIC_URL is not set; routes that need a signed-in person will answer 503")
+	} else {
+		k, err := auth.NewKratos(cfg.KratosURL, nil)
+		if err != nil {
+			return err
+		}
+		deps.Auth = k
+	}
+
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           server.NewRouter(server.Deps{DB: pool, Rosters: store.New(pool), Logger: logger}),
+		Handler:           server.NewRouter(deps),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
