@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Client for GET /api/teams and GET /api/teams/{code}/roster.
 //
 // Like api/health.ts, every response is checked field by field before the

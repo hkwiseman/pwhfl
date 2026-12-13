@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 /**
  * Turns the API's roster into what the roster table and player card show.
  * Pure functions, so ages and groupings are unit-tested.

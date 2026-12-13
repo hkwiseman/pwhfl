@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import './rosters.css'
 import { useEffect, useState } from 'react'
 import { fetchRoster, fetchTeams, type ApiPlayer, type ApiTeam, type Result, type RosterBody, type TeamsBody } from '../api/rosters'

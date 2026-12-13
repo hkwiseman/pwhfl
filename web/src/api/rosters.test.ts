@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { describe, expect, it, vi } from 'vitest'
 import { fetchRoster, isIsoDate, parsePlayer, parseRoster, parseTeams } from './rosters'
 

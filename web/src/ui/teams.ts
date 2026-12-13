@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 /**
  * The league's teams, by code, with their chip colors. Fills follow each
  * team's home jersey (fill = main color, stripe = accent), from the PWHL
