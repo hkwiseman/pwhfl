@@ -281,3 +281,32 @@ func TestImportLeavesOtherSeasonsAlone(t *testing.T) {
 		t.Errorf("roster spots: season 8 = %d, season 11 = %d; want 5 and 4", n8, n11)
 	}
 }
+
+// Older rosters often lack details (no birthdate, no height). Importing
+// one must not erase what a newer import already saved.
+func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	f := twoTeams()
+	for id, r := range f.rosters {
+		for i := range r.Players {
+			r.Players[i].Height, r.Players[i].Shoots, r.Players[i].Birthdate = "", "", time.Time{}
+		}
+		f.rosters[id] = r
+	}
+	if _, err := Rosters(ctx, f, st, 8, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var height int
+	var shoots, birth string
+	if err := pool.QueryRow(ctx, `SELECT height_in, shoots, birthdate::text FROM players WHERE id = 31`).Scan(&height, &shoots, &birth); err != nil {
+		t.Fatal(err)
+	}
+	if height != 68 || shoots != "L" || birth != "1999-03-04" {
+		t.Errorf("after a blank import: height %d, shoots %s, born %s; want 68, L, 1999-03-04", height, shoots, birth)
+	}
+}

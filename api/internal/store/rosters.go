@@ -71,7 +71,8 @@ type SeasonRosters struct {
 var ErrEmptySeason = errors.New("store: refusing to save a season with no teams or players")
 
 // ReplaceSeasonRosters makes the database match s for s.SeasonID, in one
-// transaction: teams, players and staff are inserted or updated by ID, and
+// transaction: teams, players and staff are inserted or updated by ID (a
+// player detail the feed left blank never erases one we already have), and
 // roster spots and staff jobs for that season that are not in s are
 // removed. Other seasons are not touched. If anything fails, nothing
 // changes.
@@ -127,13 +128,16 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 				VALUES ($1, $2, $3, $4, $5, $6, $7)
 				ON CONFLICT (id) DO UPDATE SET
 					first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name,
-					shoots = EXCLUDED.shoots, catches = EXCLUDED.catches,
-					birthdate = EXCLUDED.birthdate, height_in = EXCLUDED.height_in,
+					shoots = COALESCE(EXCLUDED.shoots, players.shoots),
+					catches = COALESCE(EXCLUDED.catches, players.catches),
+					birthdate = COALESCE(EXCLUDED.birthdate, players.birthdate),
+					height_in = COALESCE(EXCLUDED.height_in, players.height_in),
 					updated_at = now()
 				WHERE (players.first_name, players.last_name, players.shoots, players.catches,
 				       players.birthdate, players.height_in)
-					IS DISTINCT FROM (EXCLUDED.first_name, EXCLUDED.last_name, EXCLUDED.shoots,
-					       EXCLUDED.catches, EXCLUDED.birthdate, EXCLUDED.height_in)`,
+					IS DISTINCT FROM (EXCLUDED.first_name, EXCLUDED.last_name,
+					       COALESCE(EXCLUDED.shoots, players.shoots), COALESCE(EXCLUDED.catches, players.catches),
+					       COALESCE(EXCLUDED.birthdate, players.birthdate), COALESCE(EXCLUDED.height_in, players.height_in))`,
 				p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn); err != nil {
 				return fmt.Errorf("saving player %d: %w", p.ID, err)
 			}
