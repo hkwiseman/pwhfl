@@ -638,3 +638,32 @@ func TestImportKeepsKnownStaffNames(t *testing.T) {
 		t.Errorf("staff 900 = %q, want Kori Cheverie", name)
 	}
 }
+
+// A roster import waits while any other season's import holds the lock,
+// so the newest-season check can't go stale between seasons.
+func TestRosterImportsWaitAcrossSeasons(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	// Stands in for another season's import in progress.
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.rosters'))`); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if _, err := Rosters(short, twoTeams(), st, 5, Options{}, quietLogger()); err == nil {
+		t.Fatal("import ran while another import held the lock")
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, twoTeams(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatalf("import after the lock was released: %v", err)
+	}
+}

@@ -104,11 +104,13 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 	}
 	var changes Changes
 	err := pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
-		// One import per season at a time: a second run waits here until
-		// the first commits, so the saved season is always one whole
-		// snapshot, never a mix of two. The lock ends with the transaction.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.season_rosters'), $1)`, s.SeasonID); err != nil {
-			return fmt.Errorf("locking season %d: %w", s.SeasonID, err)
+		// One roster import at a time, for any season: a second run waits
+		// here until the first commits. That keeps each saved season one
+		// whole snapshot, and keeps the newest-season check below from
+		// going stale while another season's import writes the shared
+		// team, player and staff rows. The lock ends with the transaction.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.rosters'))`); err != nil {
+			return fmt.Errorf("locking roster imports: %w", err)
 		}
 
 		saved, err := loadSavedSeason(ctx, tx, s.SeasonID)
