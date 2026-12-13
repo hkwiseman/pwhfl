@@ -10,7 +10,8 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "strict": true
+    "strict": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vite.config.test.ts", "eslint.config.js"]
+  "include": ["vite.config.ts", "build", "eslint.config.js"]
 }

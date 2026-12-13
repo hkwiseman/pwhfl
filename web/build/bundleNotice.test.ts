@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Rollup } from 'vite'
-import { BUNDLE_NOTICE, bundleNotice } from './vite.config'
+import { BUNDLE_NOTICE, bundleNotice } from './bundleNotice.ts'
 
 describe('bundleNotice', () => {
   it('puts the license notice at the top of built JS and CSS only', () => {
