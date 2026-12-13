@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import type { ReactNode } from 'react'
 
 /** The site's main sections, shared by the header nav and the phone tab bar. */

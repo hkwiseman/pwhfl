@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package server wires HTTP routes to their handlers. Keeping this separate
 // from main means the full router can be tested without starting a process.
 package server

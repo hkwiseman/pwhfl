@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { currentTheme, savedTheme, setTheme, STORAGE_KEY, subscribe } from './theme'
 

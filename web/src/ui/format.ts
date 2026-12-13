@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 /**
  * Number formats used in stat tables. Kept in one place so every table
  * shows the same stat the same way, and so the formats are unit-tested.

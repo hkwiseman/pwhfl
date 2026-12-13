@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package migrations holds the database schema as numbered .sql files.
 //
 // The files are compiled into the API binary with go:embed, so the image

@@ -59,6 +59,9 @@ role, so the frontend code doesn't change.
 ```text
 .
 ├── compose.yaml              Local stack: db, api, web
+├── LICENSE                 PolyForm Noncommercial 1.0.0
+├── scripts/
+│   └── check-license.sh      License text and source header check
 ├── .github/
 │   ├── workflows/ci.yml      CI run on every pull request
 │   └── dependabot.yml        Weekly dependency update PRs
@@ -151,6 +154,7 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
 - **Dependency audit (OSV):** checks both lockfiles against the OSV database,
   including its reports of malicious packages.
 - **Docker images build:** makes sure both Dockerfiles still build.
+- **License headers:** runs `scripts/check-license.sh` (see [License](#license)).
 
 ## Dependency rules
 
@@ -165,3 +169,42 @@ Every dependency is a risk, so we keep the list short and check each one.
 - `web/.npmrc` also sets `ignore-scripts=true`, so packages can't run code
   during install, which is how most npm malware spreads.
 - GitHub Actions and Docker base images are pinned to exact SHAs/digests.
+
+## License
+
+Copyright 2026 Harrison Kyle Wiseman.
+
+This project is source-available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). You may read, run, change
+and share the code for any noncommercial purpose, such as personal use,
+study, hobby projects, or use by a charity, school or public institution.
+**Commercial use is not allowed**, including running the site or a fork of
+it as a business or using the code in a paid product.
+
+If you share the code, you must include the license (or its URL) and the
+`Required Notice:` line at the top of [LICENSE](LICENSE).
+
+### Source headers
+
+Every source file starts with this header, in its language's comment style:
+
+```text
+Copyright 2026 Harrison Kyle Wiseman
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+```
+
+CI fails if a `.go`, `.ts`, `.tsx`, `.js`, `.css`, `.py` or `.sh` file is
+missing it. Run `scripts/check-license.sh` to check locally. Files generated
+by tools ("Code generated ... DO NOT EDIT."), JSON test fixtures and the
+SQL migrations don't carry it. The production build also puts a one-line
+copyright notice at the top of every JS and CSS file it emits.
+
+### Third-party code
+
+Dependencies keep their own licenses. Everything shipped to the browser
+(React, React DOM and its scheduler) and every Go module the API uses is
+MIT or BSD licensed, which allows this use. Some build and test tools are
+under MPL-2.0, CC-BY-4.0 or the Python license; they are never distributed
+with the site. The Rink Sans web fonts in `web/src/fonts/` are a modified
+version of Lato and stay under the SIL Open Font License
+(`web/src/fonts/OFL.txt`).

@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
 import { StyleGuide } from './styleguide/StyleGuide'
