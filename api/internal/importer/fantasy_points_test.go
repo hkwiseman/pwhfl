@@ -17,7 +17,7 @@ import (
 
 // TestSavedGamesFantasyPoints imports the 7 saved 2025-26 games and scores
 // them through the store and leaders packages. The expected numbers come
-// from a separate Python script that reads the raw box-score JSON itself
+// from scripts/saved_games_fp.py, which reads the raw box-score JSON itself
 // (not through our parser) and applies the standard scoring. Desbiens and
 // Kirk were also worked out by hand:
 //
