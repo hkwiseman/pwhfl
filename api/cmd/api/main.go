@@ -79,11 +79,13 @@ func connect(ctx context.Context, logger *slog.Logger) (config.Config, *pgxpool.
 func importRosters(ctx context.Context, logger *slog.Logger, args []string) error {
 	flags := flag.NewFlagSet("import-rosters", flag.ContinueOnError)
 	season := flags.Int("season", 0, "feed season ID, for example 11 for the 2026-27 regular season")
+	allowBig := flags.Bool("allow-big-changes", false,
+		fmt.Sprintf("save even if a team is removed, loses a staff role, or loses more than %d players", store.MaxPlayersLostPerTeam))
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *season <= 0 || flags.NArg() > 0 {
-		return errors.New("usage: api import-rosters -season ID")
+		return errors.New("usage: api import-rosters -season ID [-allow-big-changes]")
 	}
 
 	cfg, pool, err := connect(ctx, logger)
@@ -96,12 +98,45 @@ func importRosters(ctx context.Context, logger *slog.Logger, args []string) erro
 	if err != nil {
 		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to import: %w", err)
 	}
-	sum, err := importer.Rosters(ctx, client, store.New(pool), *season, logger)
+	sum, err := importer.Rosters(ctx, client, store.New(pool), *season, importer.Options{AllowBigChanges: *allowBig}, logger)
+	logChanges(logger, sum.Changes)
+	if errors.Is(err, store.ErrBigChange) {
+		logger.Error("nothing was saved; if the changes listed above are real, run again with -allow-big-changes")
+	}
 	if err != nil {
 		return fmt.Errorf("importing season %d rosters: %w", *season, err)
 	}
-	logger.Info("imported rosters", "season", *season, "teams", sum.Teams, "players", sum.Players, "staff_jobs", sum.Staff)
+	logger.Info("imported rosters", "season", *season, "teams", sum.Teams, "players", sum.Players, "staff_jobs", sum.Staff,
+		"added", len(sum.Changes.Added), "dropped", len(sum.Changes.Dropped), "moved", len(sum.Changes.Moved))
 	return nil
+}
+
+// maxAddedToList keeps a season's first import (where everyone is new)
+// from printing hundreds of lines.
+const maxAddedToList = 20
+
+// logChanges prints one line per roster change so an import can be checked
+// at a glance.
+func logChanges(logger *slog.Logger, c store.Changes) {
+	for _, code := range c.TeamsDropped {
+		logger.Warn("team removed", "team", code)
+	}
+	for _, g := range c.StaffGaps {
+		logger.Warn("staff role left empty", "team", g.Team, "role", g.Role)
+	}
+	for _, p := range c.Dropped {
+		logger.Info("player dropped", "id", p.ID, "name", p.Name, "from", p.From)
+	}
+	for _, p := range c.Moved {
+		logger.Info("player moved", "id", p.ID, "name", p.Name, "from", p.From, "to", p.To)
+	}
+	if len(c.Added) > maxAddedToList {
+		logger.Info("players added", "count", len(c.Added))
+		return
+	}
+	for _, p := range c.Added {
+		logger.Info("player added", "id", p.ID, "name", p.Name, "to", p.To)
+	}
 }
 
 // serve runs the HTTP API until ctx is cancelled.

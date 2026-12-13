@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -64,15 +65,17 @@ type SeasonRosters struct {
 	Teams    []Team
 	Players  []Player
 	Staff    []Staff
+
+	// AllowBigChanges saves the import even when it removes a team, leaves
+	// a team without a staff role, or costs a team more than
+	// MaxPlayersLostPerTeam players. Use it after checking the changes are
+	// real, not a partial feed response.
+	AllowBigChanges bool
 }
 
 // ErrEmptySeason is returned when asked to save a season with no teams or
 // no players, which would wipe the season's rosters.
 var ErrEmptySeason = errors.New("store: refusing to save a season with no teams or players")
-
-// ErrFewerTeams is returned when an import lists fewer teams than the
-// season already has, which would delete whole rosters.
-var ErrFewerTeams = errors.New("store: refusing to drop teams from a season")
 
 // ReplaceSeasonRosters makes the database match s for s.SeasonID, in one
 // transaction: teams, players and staff are inserted or updated by ID (a
@@ -80,11 +83,17 @@ var ErrFewerTeams = errors.New("store: refusing to drop teams from a season")
 // roster spots and staff jobs for that season that are not in s are
 // removed. Other seasons are not touched. If anything fails, nothing
 // changes.
-func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) error {
+//
+// It returns how the import differs from what was saved. When those
+// changes are big (see Changes.Big) and s.AllowBigChanges is false, it
+// saves nothing and returns the changes with an ErrBigChange error, so
+// a partial feed response can't quietly wipe part of a season.
+func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Changes, error) {
 	if len(s.Teams) == 0 || len(s.Players) == 0 {
-		return ErrEmptySeason
+		return Changes{}, ErrEmptySeason
 	}
-	return pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
+	var changes Changes
+	err := pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
 		// One import per season at a time: a second run waits here until
 		// the first commits, so the saved season is always one whole
 		// snapshot, never a mix of two. The lock ends with the transaction.
@@ -92,15 +101,13 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 			return fmt.Errorf("locking season %d: %w", s.SeasonID, err)
 		}
 
-		// Teams don't leave a league mid-season, so a shorter team list is
-		// almost certainly a partial feed response. Refuse it rather than
-		// delete a team's roster.
-		var had int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM season_teams WHERE season_id = $1`, s.SeasonID).Scan(&had); err != nil {
-			return fmt.Errorf("counting season %d teams: %w", s.SeasonID, err)
+		saved, err := loadSavedSeason(ctx, tx, s.SeasonID)
+		if err != nil {
+			return err
 		}
-		if len(s.Teams) < had {
-			return fmt.Errorf("%w: season %d has %d teams saved, the feed listed %d", ErrFewerTeams, s.SeasonID, had, len(s.Teams))
+		changes = diffSeason(saved, s)
+		if reasons := changes.Big(); len(reasons) > 0 && !s.AllowBigChanges {
+			return fmt.Errorf("%w in season %d: %s", ErrBigChange, s.SeasonID, strings.Join(reasons, "; "))
 		}
 
 		// Teams and the season's team list.
@@ -138,7 +145,8 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 		for _, t := range s.Teams {
 			teamIDs = append(teamIDs, t.ID)
 		}
-		// Only reachable when a team was swapped for another (same count).
+		// Only reachable for a team the import doesn't list, which the
+		// big-change check refuses unless AllowBigChanges is set.
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM season_teams WHERE season_id = $1 AND NOT (team_id = ANY($2))`,
 			s.SeasonID, teamIDs); err != nil {
@@ -196,4 +204,5 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 		}
 		return nil
 	})
+	return changes, err
 }

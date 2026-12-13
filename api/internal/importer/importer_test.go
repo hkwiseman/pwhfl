@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,11 +186,11 @@ func TestImportTwiceChangesNothing(t *testing.T) {
 	st := store.New(pool)
 	ctx := context.Background()
 
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	first := snapshot(t, pool)
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	if second := snapshot(t, pool); second != first {
@@ -206,7 +207,7 @@ func TestImportMovesTradedPlayerAndDropsDepartures(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,13 +225,19 @@ func TestImportMovesTradedPlayerAndDropsDepartures(t *testing.T) {
 		},
 		Staff: f.rosters[6].Staff,
 	}
-	if _, err := Rosters(ctx, f, st, 11, quietLogger()); err != nil {
+	sum, err := Rosters(ctx, f, st, 11, Options{}, quietLogger())
+	if err != nil {
 		t.Fatal(err)
+	}
+	wantMoved := []store.PlayerChange{{ID: 33, Name: "Laura Stacey", From: "MTL", To: "TOR"}}
+	wantDropped := []store.PlayerChange{{ID: 62, Name: "Emma Woods", From: "TOR"}}
+	if !slices.Equal(sum.Changes.Moved, wantMoved) || !slices.Equal(sum.Changes.Dropped, wantDropped) || len(sum.Changes.Added) != 0 {
+		t.Errorf("changes = %+v, want Stacey moved MTL to TOR and Woods dropped", sum.Changes)
 	}
 
 	var team int
 	var jersey string
-	err := pool.QueryRow(ctx, `SELECT team_id, jersey FROM roster_spots WHERE season_id = 11 AND player_id = 33`).Scan(&team, &jersey)
+	err = pool.QueryRow(ctx, `SELECT team_id, jersey FROM roster_spots WHERE season_id = 11 AND player_id = 33`).Scan(&team, &jersey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,14 +265,14 @@ func TestFailedImportChangesNothing(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	before := snapshot(t, pool)
 
 	f := twoTeams()
 	f.rosters[6] = feed.Roster{} // a feed hiccup: Toronto comes back empty
-	if _, err := Rosters(ctx, f, st, 11, quietLogger()); err == nil {
+	if _, err := Rosters(ctx, f, st, 11, Options{}, quietLogger()); err == nil {
 		t.Fatal("want an error for an empty roster")
 	}
 	if after := snapshot(t, pool); after != before {
@@ -277,12 +284,12 @@ func TestImportLeavesOtherSeasonsAlone(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 8, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 8, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	f := twoTeams()
 	f.rosters[6] = feed.Roster{Players: []feed.Player{player(61, "Renata", "Fast", feed.RightDefense, "14", 6)}, Staff: f.rosters[6].Staff}
-	if _, err := Rosters(ctx, f, st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, f, st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	var n8, n11 int
@@ -300,7 +307,7 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	f := twoTeams()
@@ -311,7 +318,7 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 		}
 		f.rosters[id] = r
 	}
-	if _, err := Rosters(ctx, f, st, 8, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, f, st, 8, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	var height int
@@ -324,22 +331,100 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	}
 }
 
-func TestImportRefusesToDropATeam(t *testing.T) {
+// withDepth adds n extra Montréal players (IDs 340 up) so tests can drop
+// more than a few at once.
+func withDepth(f *fakeFeed, n int) *fakeFeed {
+	mtl := f.rosters[3]
+	for i := range n {
+		mtl.Players = append(mtl.Players, player(340+i, "Depth", fmt.Sprintf("Player%02d", i), feed.LeftDefense, fmt.Sprint(40+i), 3))
+	}
+	f.rosters[3] = mtl
+	return f
+}
+
+// dropMTL removes the last n Montréal players.
+func dropMTL(f *fakeFeed, n int) *fakeFeed {
+	mtl := f.rosters[3]
+	mtl.Players = mtl.Players[:len(mtl.Players)-n]
+	f.rosters[3] = mtl
+	return f
+}
+
+func TestImportRefusesBigChangesUnlessAllowed(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(*fakeFeed) *fakeFeed
+		reason string
+	}{
+		{"a team is missing", func(f *fakeFeed) *fakeFeed { f.teams = f.teams[:1]; return f }, "TOR would be removed from the season"},
+		{"a team loses 4 players", func(f *fakeFeed) *fakeFeed { return dropMTL(f, 4) }, "MTL would lose 4 players (more than 3)"},
+		{"a staff role is missing", func(f *fakeFeed) *fakeFeed {
+			tor := f.rosters[6]
+			tor.Staff = []feed.Staff{{PersonID: 911, FirstName: "A", LastName: "Manager", Role: "General Manager", TeamID: 6}}
+			f.rosters[6] = tor
+			return f
+		}, "TOR would have no Head Coach"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := dbtest.New(t)
+			st := store.New(pool)
+			ctx := context.Background()
+			if _, err := Rosters(ctx, withDepth(twoTeams(), 4), st, 11, Options{}, quietLogger()); err != nil {
+				t.Fatal(err)
+			}
+			before := snapshot(t, pool)
+
+			sum, err := Rosters(ctx, tc.change(withDepth(twoTeams(), 4)), st, 11, Options{}, quietLogger())
+			if !errors.Is(err, store.ErrBigChange) {
+				t.Fatalf("err = %v, want ErrBigChange", err)
+			}
+			if !strings.Contains(err.Error(), tc.reason) {
+				t.Errorf("err = %q, want it to say %q", err, tc.reason)
+			}
+			if !slices.Contains(sum.Changes.Big(), tc.reason) {
+				t.Errorf("refused import's changes give reasons %q, want %q among them", sum.Changes.Big(), tc.reason)
+			}
+			if snapshot(t, pool) != before {
+				t.Error("a refused import changed the data")
+			}
+
+			// The same import goes through once a person says the
+			// changes are real.
+			if _, err := Rosters(ctx, tc.change(withDepth(twoTeams(), 4)), st, 11, Options{AllowBigChanges: true}, quietLogger()); err != nil {
+				t.Fatalf("with AllowBigChanges: %v", err)
+			}
+			if snapshot(t, pool) == before {
+				t.Error("an allowed big change saved nothing")
+			}
+		})
+	}
+}
+
+// Ordinary roster moves (up to three players a team, a coach replaced in
+// the same role) go through without the override.
+func TestImportAllowsSmallChanges(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, withDepth(twoTeams(), 4), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
-	before := snapshot(t, pool)
-	f := twoTeams()
-	f.teams = f.teams[:1] // a partial team list: Toronto is missing
-	_, err := Rosters(ctx, f, st, 11, quietLogger())
-	if !errors.Is(err, store.ErrFewerTeams) {
-		t.Fatalf("err = %v, want ErrFewerTeams", err)
+	f := dropMTL(withDepth(twoTeams(), 4), 3)
+	f.rosters[6] = feed.Roster{
+		Players: append(f.rosters[6].Players, player(63, "New", "Signing", feed.LeftWing, "9", 6)),
+		Staff:   []feed.Staff{{PersonID: 912, FirstName: "New", LastName: "Coach", Role: "Head Coach", TeamID: 6}},
 	}
-	if snapshot(t, pool) != before {
-		t.Error("a refused import changed the data")
+	sum, err := Rosters(ctx, f, st, 11, Options{}, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sum.Changes
+	if len(c.Dropped) != 3 || len(c.Added) != 1 || c.Added[0].Name != "New Signing" || c.Added[0].To != "TOR" {
+		t.Errorf("changes = %+v, want 3 dropped from MTL and New Signing added to TOR", c)
+	}
+	if len(c.StaffGaps) != 0 || len(c.TeamsDropped) != 0 {
+		t.Errorf("a coach swap reported gaps %+v, teams dropped %v", c.StaffGaps, c.TeamsDropped)
 	}
 }
 
@@ -356,12 +441,12 @@ func TestConcurrentImportsDontMix(t *testing.T) {
 	errs := make(chan error, 2)
 	for _, f := range []*fakeFeed{a, b} {
 		go func() {
-			_, err := Rosters(ctx, f, st, 11, quietLogger())
+			_, err := Rosters(ctx, f, st, 11, Options{}, quietLogger())
 			errs <- err
 		}()
 	}
 	for range 2 {
-		if err := <-errs; err != nil && !errors.Is(err, store.ErrFewerTeams) {
+		if err := <-errs; err != nil && !errors.Is(err, store.ErrBigChange) {
 			t.Error(err)
 		}
 	}
@@ -379,12 +464,12 @@ func TestImportKeepsKnownStaffNames(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	ctx := context.Background()
-	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	f := twoTeams()
 	f.rosters[3].Staff[0].FirstName, f.rosters[3].Staff[0].LastName = "", ""
-	if _, err := Rosters(ctx, f, st, 12, quietLogger()); err != nil {
+	if _, err := Rosters(ctx, f, st, 12, Options{}, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
 	var name string

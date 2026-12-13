@@ -132,16 +132,24 @@ func TestImportSavedFeed(t *testing.T) {
 	ctx := context.Background()
 	st := store.New(pool)
 
-	sum, err := Rosters(ctx, client, st, 11, slog.New(warn))
+	sum, err := Rosters(ctx, client, st, 11, Options{}, slog.New(warn))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum != (Summary{Teams: 12, Players: 296, Staff: 24}) {
-		t.Errorf("summary = %+v, want 12 teams, 296 players, 24 staff jobs", sum)
+	if sum.Teams != 12 || sum.Players != 296 || sum.Staff != 24 {
+		t.Errorf("summary = %d teams, %d players, %d staff jobs; want 12, 296, 24", sum.Teams, sum.Players, sum.Staff)
+	}
+	if len(sum.Changes.Added) != 296 || len(sum.Changes.Dropped)+len(sum.Changes.Moved) != 0 {
+		t.Errorf("first import: %d added, %d dropped, %d moved; want 296, 0, 0",
+			len(sum.Changes.Added), len(sum.Changes.Dropped), len(sum.Changes.Moved))
 	}
 	first := snapshot(t, pool)
-	if _, err := Rosters(ctx, client, st, 11, slog.New(warn)); err != nil {
+	again, err := Rosters(ctx, client, st, 11, Options{}, slog.New(warn))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if c := again.Changes; len(c.Added)+len(c.Dropped)+len(c.Moved)+len(c.TeamsDropped)+len(c.StaffGaps) != 0 {
+		t.Errorf("second import of the same feed reported changes: %+v", c)
 	}
 	if snapshot(t, pool) != first {
 		t.Error("importing the saved feed twice changed the data")

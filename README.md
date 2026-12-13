@@ -166,9 +166,26 @@ left a roster are removed from that season's roster, but their player row
 stays for history. The whole season is saved in one transaction: if any
 team's roster fails to download or looks wrong, nothing changes. "Looks
 wrong" includes a response that echoes a different season or team than we
-asked for, a team with no players or no staff, and fewer teams than the
-season already has. Two imports of the same season never interleave, but if they overlap, the
-one that saves last wins even if it fetched first, so run one at a time.
+asked for, and a team with no players or no staff. Two imports of the same
+season never interleave, but if they overlap, the one that saves last wins
+even if it fetched first, so run one at a time.
+
+Each run logs who was added, dropped or moved (on a season's first import
+it just counts the new players). A feed response that is missing part of a
+roster looks the same as real cuts, so the import refuses big changes:
+
+- a team the season already has is missing,
+- a team would lose a staff role it had (a coach replaced in the same role
+  is fine), or
+- a team would lose more than 3 players, counting drops and trades away.
+
+It saves nothing, prints the changes and the reason, and exits with an
+error. If the changes are real (an expansion team folding, a big trade, a
+correction to a bad earlier import), run it again with the override:
+
+```sh
+docker compose run --build --rm api import-rosters -season 11 -allow-big-changes
+```
 
 | Table          | One row per                                      |
 | -------------- | ------------------------------------------------ |
