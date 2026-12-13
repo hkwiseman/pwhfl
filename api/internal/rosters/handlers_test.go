@@ -28,7 +28,7 @@ func seed(t *testing.T) *store.Store {
 	born := time.Date(1991, 3, 28, 0, 0, 0, 0, time.UTC)
 	mtl := store.Team{ID: 3, Code: "MTL", Name: "Montréal Victoire", City: "Montréal", Nickname: "Victoire", Conference: "Eastern Conference"}
 	bos := store.Team{ID: 1, Code: "BOS", Name: "Boston Fleet", City: "Boston", Nickname: "Fleet", Conference: "Eastern Conference"}
-	err := st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
+	_, err := st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
 		SeasonID: 11,
 		Teams:    []store.Team{mtl, bos},
 		Players: []store.Player{
@@ -47,7 +47,7 @@ func seed(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
+	_, err = st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
 		SeasonID: 8, Teams: []store.Team{mtl},
 		Players: []store.Player{{ID: 31, FirstName: "Marie-Philip", LastName: "Poulin", TeamID: 3, Jersey: "29", Position: "F", Active: true}},
 	})
