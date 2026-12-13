@@ -16,7 +16,10 @@ web="$(cd "$(dirname "$0")/../web" && pwd)"
 
 # Works on a copy of web/ inside the container, so the Linux node_modules
 # never mix with yours, then copies only the screenshots back.
+# The image runs as root, so hand the copied screenshots back to you
+# afterwards (matters on Linux; Docker Desktop on macOS maps ownership).
 docker run --rm --platform linux/amd64 \
+  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
   -v "$web:/src:ro" \
   -v "$web/e2e/screenshots:/out" \
   "$image" \
@@ -29,6 +32,7 @@ docker run --rm --platform linux/amd64 \
     npm run build
     CI=true npx playwright test screenshots --update-snapshots=all "$@"
     rm -rf /out/* && cp -r e2e/screenshots/. /out/
+    chown -R "$HOST_UID:$HOST_GID" /out
   ' _ "$@"
 
 echo "Screenshots updated. Check them with: git status web/e2e/screenshots"
