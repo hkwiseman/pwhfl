@@ -7,6 +7,7 @@ import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
 import './styles/tables.css'
+import './styles/forms.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('missing #root element')

@@ -1,0 +1,77 @@
+/* Layout for the /style-guide page only. */
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.form-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 48rem) {
+  .form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.swatches,
+.type-scale,
+.space-scale {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.swatches li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 14rem) 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.swatch {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+}
+
+.swatches__use {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.type-scale li {
+  padding-block: var(--space-1);
+  font-weight: var(--weight-bold);
+}
+
+.type-scale code,
+.space-scale code {
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+.space-scale li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: 2px;
+}
+
+.space-scale span {
+  display: inline-block;
+  height: 0.75rem;
+  background: var(--color-accent);
+}
+
+.tabular-demo span {
+  display: block;
+  font-size: 1.25rem;
+}
