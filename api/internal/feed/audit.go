@@ -106,8 +106,7 @@ func (a *auditor) walkStruct(endpoint string, obj map[string]any, t reflect.Type
 			known[k] = true
 		}
 	}
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for _, f := range jsonFields(t) {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		if name == "" || name == "-" {
 			continue
@@ -140,6 +139,21 @@ func (a *auditor) walkStruct(endpoint string, obj map[string]any, t reflect.Type
 	for _, k := range unknown {
 		a.report("unknown", endpoint, path+"."+k)
 	}
+}
+
+// jsonFields lists t's fields the way encoding/json sees them: the fields
+// of an embedded struct without a json tag count as fields of t itself.
+func jsonFields(t reflect.Type) []reflect.StructField {
+	var out []reflect.StructField
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Anonymous && f.Tag.Get("json") == "" && f.Type.Kind() == reflect.Struct {
+			out = append(out, jsonFields(f.Type)...)
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // isPlainStruct reports whether t is a struct that isn't a wrapper like
