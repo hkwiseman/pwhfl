@@ -202,6 +202,33 @@ docker compose run --build --rm api import-rosters -season 11 -allow-big-changes
 | `staff`        | coach or manager                                 |
 | `team_staff`   | staff job on a team in a season                  |
 
+### Importing a season's games
+
+Once a season's rosters are in, import every final game with each player's
+line:
+
+```sh
+docker compose run --build --rm api import-rosters -season 8
+docker compose run --build --rm api import-games -season 8
+```
+
+Season 8 is 2025-26: 120 games at two requests each, one request a second,
+so about four minutes. Each game is saved in its own transaction and re-saving a game
+replaces it, so the import is safe to re-run, including after it stops
+part way. It stops at the first game whose numbers don't add up (for
+example, skater goals that don't match the score, or a winning team with no
+goalie win) and logs smaller doubts as warnings. Ice time comes from the
+game center view and is approximate.
+
+| Table          | One row per                                               |
+| -------------- | --------------------------------------------------------- |
+| `games`        | final game: teams, score, overtime and shootout flags     |
+| `skater_games` | skater in a game: G, A, PP/SH points, shots, hits, blocks, PIM, +/-, faceoffs, ice time |
+| `goalie_games` | goalie who played in a game, all stints combined: time, shots, saves, GA, decision, shutout |
+
+The tables hold raw counts only, so fantasy points can be worked out from
+them under any scoring settings.
+
 Database code lives in `api/internal/store` as plain SQL run through pgx.
 `api/internal/importer` sits between the feed and the store: it converts
 and checks the feed's data (for example, it parses heights written as
