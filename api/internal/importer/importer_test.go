@@ -98,7 +98,7 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 			r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
 			f.rosters[6] = r
 		},
-		"unknown position": func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
+		"unknown position":    func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
 		"duplicate team code": func(f *fakeFeed) { f.teams[1].Code = "MTL" },
 		"no teams":            func(f *fakeFeed) { f.teams = nil },
 		"roster fetch fails":  func(f *fakeFeed) { delete(f.rosters, 6) },

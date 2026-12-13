@@ -6,10 +6,11 @@ import (
 	"strings"
 )
 
-// heightRE matches feet and inches as the feed writes them: 5'8", 5'8”
-// (two apostrophes), 5' 8", or 5'8 with no inch mark. Curly quotes are
-// turned into straight ones first.
-var heightRE = regexp.MustCompile(`^([4-7])'\s*(\d{1,2})\s*(?:"|'')?$`)
+// heightRE matches feet and inches as the feed writes them. The 2026-27
+// rosters use 5'8" and 5'8” (two apostrophes), plus one each of 5'10 (no
+// inch mark), 5'8' (one apostrophe) and curly quotes, which are turned
+// into straight ones first. 5' 8" is accepted too.
+var heightRE = regexp.MustCompile(`^([4-7])'\s*(\d{1,2})\s*(?:"|''|')?$`)
 
 // ParseHeight turns the feed's height text into total inches. It returns
 // false for empty or unrecognized text, and for inches of 12 or more.

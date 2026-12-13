@@ -15,6 +15,9 @@ func TestParseHeight(t *testing.T) {
 		{`6'0"`, 72, true},
 		{`5' 8"`, 68, true},
 		{`5'8`, 68, true},
+		{`5'10`, 70, true}, // Boston roster, no inch mark
+		{`5'8'`, 68, true}, // Ottawa roster, one apostrophe
+		{"5’6”", 66, true}, // San Jose roster, curly quotes
 		{` 5'4" `, 64, true},
 		{"5’9”", 69, true},
 		{"", 0, false},
