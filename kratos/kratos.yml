@@ -87,9 +87,8 @@ selfservice:
         oidc:
           hooks:
             - hook: session
-    logout:
-      after:
-        default_browser_return_url: http://localhost:5173/
+    # Sign-out has no setting of its own, so it returns to
+    # default_browser_return_url (SELFSERVICE_DEFAULT_BROWSER_RETURN_URL).
     verification:
       enabled: true
       use: code

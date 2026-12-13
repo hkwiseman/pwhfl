@@ -16,8 +16,9 @@ What it checks:
   3. A password from known breaches ("password123") is refused. This calls
      the Have I Been Pwned range API, so it needs internet access; pass
      --no-breach-check to skip it where that API is blocked.
-  4. A new account gets a session, and its settings offer an authenticator
-     app and backup codes (optional 2FA).
+  4. A new account gets a session, signing in with its password gives a
+     new session for the same account, and its settings offer an
+     authenticator app and backup codes (optional 2FA).
   5. Password reset and email verification use emailed codes.
   6. With a mail catcher URL: the verification email arrives.
 """
@@ -108,6 +109,18 @@ def main(kratos, mailpit=None, breach_check=True):
     token = resp.get("session_token")
 
     if token:
+        # Sign in again with the same email and password: a separate check
+        # that password sign-in works and gives a session for this account.
+        _, login = call("GET", kratos + "/self-service/login/api")
+        status, resp = call("POST", kratos + "/self-service/login?flow=" + login["id"],
+                            {"method": "password", "identifier": email, "password": password})
+        login_token = resp.get("session_token") if status == 200 else None
+        check(bool(login_token) and login_token != token, "sign-in with the new password gives a new session")
+        if login_token:
+            status, who = call("GET", kratos + "/sessions/whoami", token=login_token)
+            check(status == 200 and who.get("identity", {}).get("traits", {}).get("email") == email,
+                  "the new session belongs to the account")
+
         _, settings = call("GET", kratos + "/self-service/settings/api", token=token)
         groups = {g for g, _ in nodes(settings)}
         check("totp" in groups, "settings offer an authenticator app (2FA)")

@@ -61,7 +61,10 @@ python3 kratos/smoke_test.py "http://$(ip kratos):4433" "http://$(ip mailpit):80
 ## Production settings
 
 Production sets these environment variables on the `kratos` service. Never
-commit real values.
+commit real values. Give the `kratos` service only the `kratos` role's
+password, never the Postgres admin's or the app's, so a compromised Kratos
+can't reach the app's tables. (In dev every password is a public local
+value, so this only matters in production.)
 
 | Variable                                     | Value                                                                 |
 | -------------------------------------------- | --------------------------------------------------------------------- |
