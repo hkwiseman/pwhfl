@@ -1,0 +1,135 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
+/* Scores section: the schedule (games by day) and the standings tables. */
+
+.schedule-filters {
+  max-width: 20rem;
+  margin-top: var(--space-4);
+}
+
+.schedule-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ---- Games by day ---- */
+.game-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Teams and scores stay together on wide screens instead of stretching
+   the score to the far edge; the status sits just after them. */
+.game-row {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) auto;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  padding-block: var(--space-3);
+}
+
+.game-row + .game-row {
+  border-top: 1px solid var(--color-line);
+}
+
+.game-row:first-child {
+  padding-top: 0;
+}
+
+.game-row:last-child {
+  padding-bottom: 0;
+}
+
+.game-row__teams {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Chip, name, then the score pinned to the right of the team column. */
+.game-team {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 2ch;
+  gap: var(--space-3);
+  align-items: center;
+  font-weight: var(--weight-medium);
+}
+
+.game-team .team-chip {
+  min-width: 2.25rem;
+}
+
+.game-team__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-team__goals {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+}
+
+/* The loser is quieter; the winner keeps full text color. Muted text
+   still meets AA contrast in both themes. */
+.game-team--lost {
+  color: var(--color-text-muted);
+}
+
+.game-team--won .game-team__name {
+  font-weight: var(--weight-bold);
+}
+
+.game-row__status {
+  min-width: 6.5rem;
+  text-align: right;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.game-row__live {
+  color: var(--color-loss);
+}
+
+.game-row__note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ---- Standings ---- */
+.standings-team {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.standings-team__rank {
+  min-width: 2ch;
+  text-align: right;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.standings-team .team-chip {
+  min-width: 2.25rem;
+}
+
+/* Phones: the chip shows the team, so the name is left for screen readers
+   only, which keeps points on screen without scrolling. */
+@media (max-width: 47.99rem) {
+  .standings-team__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
