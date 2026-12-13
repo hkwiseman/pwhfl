@@ -99,13 +99,13 @@ func TestGameCenterMatchesBoxScore(t *testing.T) {
 }
 
 func TestParseIceTime(t *testing.T) {
-	for in, want := range map[string]int{"20:07": 1207, "0:41": 41, "65:00": 3900, "": -1, " 9:01 ": 541} {
+	for in, want := range map[string]int{"20:07": 1207, "0:41": 41, "65:00": 3900, "": -1, " 9:01 ": 541, "180:00": 10800, "0:00": 0} {
 		got, err := parseIceTime(in)
 		if err != nil || got != want {
 			t.Errorf("parseIceTime(%q) = %d, %v; want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"20", "20:7", "20:60", "-1:00", "a:bc", "181:00", "1:2:3"} {
+	for _, in := range []string{"20", "20:7", "20:60", "-1:00", "a:bc", "181:00", "1:2:3", "4611686018427387904:00"} {
 		if _, err := parseIceTime(in); err == nil {
 			t.Errorf("parseIceTime(%q): want error", in)
 		}
