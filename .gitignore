@@ -22,3 +22,7 @@ dist/
 *~
 .DS_Store
 Thumbs.db
+
+# Server-side deploy files (deploy/deploy.sh)
+.deploy-history
+.deploy-test-ca.crt

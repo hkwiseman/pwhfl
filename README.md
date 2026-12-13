@@ -67,6 +67,8 @@ The browser only ever talks to the web server. Vite forwards anything under
 │   ├── smoke-prod.sh         Starts the production stack locally and checks it
 │   └── test-backup.sh        Backs up, wipes and restores; checks nothing changed
 ├── deploy/
+│   ├── SETUP.md              One-time server setup guide
+│   ├── deploy.sh             Deploys a commit of main, rolls back if unhealthy
 │   ├── backup.sh             Nightly database backup (run on the server)
 │   ├── restore.sh            Restores a backup folder
 │   └── systemd/              Timer that runs backup.sh each night
@@ -286,6 +288,22 @@ That builds the images, starts the stack under a separate project name
 with `SITE_ADDRESS=localhost` (Caddy uses its own local certificate), runs
 the checks CI runs, and removes everything afterwards.
 
+### Deploying
+
+`deploy/SETUP.md` walks through setting up a fresh Hetzner server once
+(firewall, deploy user, Docker, DNS, settings, backups). After that, a
+release is one command on the server:
+
+```sh
+deploy/deploy.sh
+```
+
+It only deploys commits that are on `main`, refuses to run with local edits,
+backs up first, builds, restarts, and waits for the API to answer through
+Caddy over HTTPS. If it doesn't within 3 minutes, it goes back to the commit
+that was running before. Rolling back restores the code, not the data; the
+backup it just took is there if a migration needs undoing.
+
 ### Backups
 
 `deploy/backup.sh` saves every database in the production Postgres (the
@@ -335,7 +353,8 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
 - **Dependency audit (OSV):** checks both lockfiles against the OSV database,
   including its reports of malicious packages.
 - **Docker images build:** makes sure both Dockerfiles still build.
-- **Production stack:** checks `web/Caddyfile` is formatted (`caddy fmt`), runs
+- **Production stack:** runs `shellcheck` on the scripts, checks
+  `web/Caddyfile` is formatted (`caddy fmt`), runs
   `scripts/smoke-prod.sh` (see [Production stack](#production-stack)) and
   `scripts/test-backup.sh` (see [Backups](#backups)).
 - **License headers:** runs `scripts/check-license.sh` (see [License](#license)).

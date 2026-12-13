@@ -144,6 +144,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check shell scripts
+        # shellcheck comes with GitHub's Ubuntu runners.
+        run: shellcheck deploy/*.sh scripts/*.sh
       - name: Check Caddyfile formatting
         run: docker run --rm -v "$PWD/web:/w:ro" caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 caddy fmt --diff /w/Caddyfile
       - name: Smoke test
