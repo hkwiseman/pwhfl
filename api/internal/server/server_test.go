@@ -29,8 +29,15 @@ func (emptyRosters) Roster(context.Context, int, string) (store.TeamRoster, erro
 	return store.TeamRoster{}, store.ErrNotFound
 }
 
+// noGames has no saved games.
+type noGames struct{}
+
+func (noGames) LatestGameSeason(context.Context) (int, error)                { return 0, store.ErrNotFound }
+func (noGames) SkaterLines(context.Context, int) ([]store.SkaterLine, error) { return nil, nil }
+func (noGames) GoalieLines(context.Context, int) ([]store.GoalieLine, error) { return nil, nil }
+
 func TestRoutes(t *testing.T) {
-	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Leaders: noGames{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 
 	tests := []struct {
 		method, path string
@@ -42,6 +49,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/api/teams", http.StatusOK},
 		{http.MethodPost, "/api/teams", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/teams/MTL/roster", http.StatusNotFound},
+		{http.MethodGet, "/api/leaders", http.StatusNotFound},
+		{http.MethodPost, "/api/leaders", http.StatusMethodNotAllowed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
