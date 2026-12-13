@@ -9,6 +9,8 @@ export type PlayerCardData = {
   highlights: { label: string; value: string }[]
   /** Every stat, label and value. */
   stats: { label: string; value: string }[]
+  /** Heading above `stats`. Default "Season stats". */
+  statsTitle?: string
   /** Link to the full player page, once one exists. */
   href?: string
 }
@@ -91,7 +93,7 @@ export function PlayerCard({ player, onClose }: { player: PlayerCardData | null;
               </div>
             ))}
           </dl>
-          <h3 className="player-card__section">Season stats</h3>
+          <h3 className="player-card__section">{player.statsTitle ?? 'Season stats'}</h3>
           <dl className="player-card__stats">
             {player.stats.map((item) => (
               <div key={item.label}>

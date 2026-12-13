@@ -93,13 +93,13 @@ function rosterCard(p: RosterPlayer, team: Team): PlayerCardData {
     name: p.name,
     subtitle: `#${p.number} · ${p.position} · ${team.name}`,
     highlights: [
-      { label: 'FP/G', value: p.fpg },
-      { label: 'Age', value: String(p.age) },
+      { label: 'FP/G', value: p.fpg ?? '—' },
+      { label: 'Age', value: String(p.age ?? '—') },
     ],
     stats: [
       { label: 'Position', value: p.position },
-      { label: 'Shoots', value: p.shoots === 'L' ? 'Left' : 'Right' },
-      { label: 'Height', value: feetInches(p.heightIn) },
+      { label: 'Shoots', value: p.shoots === 'L' ? 'Left' : p.shoots === 'R' ? 'Right' : '—' },
+      { label: 'Height', value: p.heightIn === null ? '—' : feetInches(p.heightIn) },
     ],
   }
 }
@@ -163,19 +163,19 @@ export function TablesSection() {
             {
               label: 'Forwards',
               players: [
-                { id: 'ava-lindqvist', number: 7, name: 'Ava Lindqvist', position: 'C', shoots: 'L', age: 26, heightIn: 68, fpg: '2.20', tags: [{ code: 'A', meaning: 'Alternate captain' }] },
-                { id: 'noor-haddad', number: 19, name: 'Noor Haddad', position: 'RW', shoots: 'R', age: 24, heightIn: 66, fpg: '1.41', tags: [{ code: 'IR', meaning: 'Injured reserve', tone: 'alert' }] },
+                { id: 'ava-lindqvist', number: '7', name: 'Ava Lindqvist', position: 'C', shoots: 'L', age: 26, heightIn: 68, fpg: '2.20', tags: [{ code: 'A', meaning: 'Alternate captain' }] },
+                { id: 'noor-haddad', number: '19', name: 'Noor Haddad', position: 'RW', shoots: 'R', age: 24, heightIn: 66, fpg: '1.41', tags: [{ code: 'IR', meaning: 'Injured reserve', tone: 'alert' }] },
               ],
             },
             {
               label: 'Defense',
               players: [
-                { id: 'greta-solberg', number: 4, name: 'Greta Solberg', position: 'LD', shoots: 'L', age: 29, heightIn: 70, fpg: '1.62', tags: [{ code: 'C', meaning: 'Captain' }] },
+                { id: 'greta-solberg', number: '4', name: 'Greta Solberg', position: 'LD', shoots: 'L', age: 29, heightIn: 70, fpg: '1.62', tags: [{ code: 'C', meaning: 'Captain' }] },
               ],
             },
             {
               label: 'Goalies',
-              players: [{ id: 'kira-matsuda', number: 31, name: 'Kira Matsuda', position: 'G', shoots: 'L', age: 27, heightIn: 69, fpg: '3.05' }],
+              players: [{ id: 'kira-matsuda', number: '31', name: 'Kira Matsuda', position: 'G', shoots: 'L', age: 27, heightIn: 69, fpg: '3.05' }],
             },
           ]}
         />

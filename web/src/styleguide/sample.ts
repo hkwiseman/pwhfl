@@ -1,26 +1,11 @@
 /**
  * Sample data for the style guide. The players and their numbers are made
- * up. Team names are real; team colors were read from each team's page on
- * thepwhl.com on 2026-12-12 and are placeholders until the importer brings
- * verified colors (Montréal reported the same navy as New York there, which
- * may be a site default).
+ * up. Team names are real; see ui/teams.ts for where the colors came from.
  */
 import type { Team } from '../ui/TeamChip'
+import { TEAMS } from '../ui/teams'
 
-export const TEAMS = {
-  BOS: { code: 'BOS', name: 'Boston Fleet', color: '#051c2c' },
-  DET: { code: 'DET', name: 'Detroit Clutch', color: '#a6192e' },
-  HAM: { code: 'HAM', name: 'Hamilton Havoc', color: '#64111d' },
-  MIN: { code: 'MIN', name: 'Minnesota Frost', color: '#250e62' },
-  MTL: { code: 'MTL', name: 'Montréal Victoire', color: '#041e42' },
-  NY: { code: 'NY', name: 'New York Sirens', color: '#041e42' },
-  OTT: { code: 'OTT', name: 'Ottawa Charge', color: '#a6192e' },
-  SJ: { code: 'SJ', name: 'San Jose Sea Lions', color: '#0072ce' },
-  SEA: { code: 'SEA', name: 'Seattle Torrent', color: '#0a5458' },
-  TOR: { code: 'TOR', name: 'Toronto Sceptres', color: '#0e1d38' },
-  VAN: { code: 'VAN', name: 'Vancouver Goldeneyes', color: '#10457f' },
-  VGS: { code: 'VGS', name: 'Vegas Vanguards', color: '#686f12' },
-} satisfies Record<string, Team>
+export { TEAMS }
 
 export type Skater = {
   id: string

@@ -1,14 +1,20 @@
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
+import { RostersPage } from './rosters/RostersPage'
 import { StyleGuide } from './styleguide/StyleGuide'
 
 export function App() {
   const pathname = window.location.pathname
-  return (
-    <Layout pathname={pathname}>
-      {pathname === '/style-guide' ? <StyleGuide /> : <Home />}
-    </Layout>
-  )
+  return <Layout pathname={pathname}>{route(pathname)}</Layout>
+}
+
+/** Picks the page for a URL path. Each page is a full page load for now. */
+export function route(pathname: string) {
+  if (pathname === '/style-guide') return <StyleGuide />
+  if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
+  const team = /^\/rosters\/([A-Za-z]{2,4})\/?$/.exec(pathname)
+  if (team) return <RostersPage code={team[1]} />
+  return <Home />
 }
 
 function Home() {

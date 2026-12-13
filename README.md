@@ -177,6 +177,16 @@ Database code lives in `api/internal/store` as plain SQL run through pgx.
 and checks the feed's data (for example, it parses heights written as
 `5'7"` or `5'7''` into inches).
 
+The API serves what was imported:
+
+| Endpoint                        | Returns                                      |
+| ------------------------------- | -------------------------------------------- |
+| `GET /api/teams`                | the season's teams, by name                  |
+| `GET /api/teams/{code}/roster`  | one team's players (by jersey) and staff     |
+
+Both take an optional `?season=11` and default to the newest imported
+season. The web app shows them at `/rosters` and `/rosters/MTL`.
+
 Tests that need a database get their own throwaway schema from
 `api/internal/dbtest`, so they can run side by side.
 

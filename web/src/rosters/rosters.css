@@ -1,0 +1,78 @@
+/* Rosters pages: the team list and a team's heading and staff list. */
+
+/* Conferences side by side on wider screens, stacked on phones. */
+.team-index {
+  display: grid;
+  gap: 0 var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .team-index {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.team-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-list li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+/* Each team is one large link row, at least the size of a tap target. */
+.team-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+  padding-block: var(--space-2);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+/* Same chip width on every row, so the team names line up. */
+.team-list .team-chip {
+  min-width: 2.25rem;
+}
+
+.team-list a:hover span:last-child {
+  text-decoration: underline;
+}
+
+.team-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
+}
+
+.team-heading__sub {
+  margin-top: 0;
+  color: var(--color-text-muted);
+}
+
+/* Role and name side by side; each pair is wrapped in a div, which a <dl> allows. */
+.staff-list {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.staff-list > div {
+  display: contents;
+}
+
+.staff-list dt {
+  color: var(--color-text-muted);
+}
+
+.staff-list dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
