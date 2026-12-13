@@ -50,8 +50,161 @@
   white-space: nowrap;
 }
 
-.site-header__brand span {
-  color: var(--color-brand-highlight);
+/* ---- Logo: "PWHL", an ice crystal, and "Fantasy" with snow on it ----
+ * Flat colors only. The crystal draws in and turns, flakes fall, and snow
+ * builds on the letters' top edges; Reduce Motion skips to the end state. */
+.wordmark {
+  display: inline-flex;
+  align-items: baseline; /* "PWHL" and "Fantasy" share a baseline */
+}
+
+.wordmark__crystal {
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline: 0.3em 0.2em;
+  flex: none;
+  align-self: center;
+  color: var(--color-brand-frost);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.wordmark__crystal path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.wordmark__word {
+  position: relative;
+  display: inline-block;
+  line-height: 1.2; /* the SVG text below sits at the font's ascent (0.987em) */
+}
+
+.wordmark__text {
+  color: transparent;
+}
+
+.wordmark__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  user-select: none; /* copying the logo gives "PWHL Fantasy" once */
+}
+
+.wordmark__glyphs {
+  font: inherit;
+}
+
+.wordmark__ice {
+  fill: var(--color-brand-highlight);
+}
+
+.wordmark__snow {
+  fill: var(--color-brand-snow);
+}
+
+.wordmark__cut {
+  transform: translateY(0.075em); /* how deep the snow is */
+}
+
+.wordmark__flakes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wordmark__flakes i {
+  position: absolute;
+  left: var(--x);
+  top: var(--land);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--color-brand-snow);
+  opacity: 0;
+}
+
+@keyframes wordmark-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes wordmark-turn {
+  from {
+    transform: rotate(-60deg);
+  }
+}
+
+@keyframes wordmark-frost {
+  from {
+    color: var(--color-brand-highlight);
+  }
+}
+
+@keyframes wordmark-snow {
+  from {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wordmark-fall {
+  0% {
+    opacity: 0;
+    transform: translate(var(--drift), -0.8em);
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wordmark--play .wordmark__crystal {
+    animation:
+      wordmark-turn 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+      wordmark-frost 0.4s ease 1.2s both;
+  }
+
+  .wordmark--play .wordmark__crystal path {
+    animation: wordmark-draw 0.7s ease-out both;
+  }
+
+  .wordmark--play .wordmark__tips {
+    animation-delay: 0.45s;
+  }
+
+  .wordmark--play .wordmark__cut {
+    animation: wordmark-snow 1.1s cubic-bezier(0.4, 0, 0.6, 1) 0.75s both;
+  }
+
+  .wordmark--play .wordmark__flakes i {
+    animation: wordmark-fall 0.8s cubic-bezier(0.3, 0, 0.7, 1) calc(0.45s + var(--delay)) both;
+  }
+}
+
+/* Windows high contrast: show plain system-colored text instead of the art. */
+@media (forced-colors: active) {
+  .wordmark__text {
+    color: inherit;
+  }
+
+  .wordmark__crystal,
+  .wordmark__art,
+  .wordmark__flakes {
+    display: none;
+  }
 }
 
 .site-header__nav {

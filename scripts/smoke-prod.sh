@@ -36,7 +36,8 @@ compose() {
 # Don't share the project with another run, or with one that didn't clean up.
 if [[ -n "$(compose ps -a -q)" ]]; then
   echo "project $project already has containers (another run, or a leftover)." >&2
-  echo "If no other run is going: docker compose -p $project -f compose.prod.yaml down -v" >&2
+  echo "If no other run is going, remove them with (the values are placeholders, teardown doesn't use them):" >&2
+  echo "  SITE_ADDRESS=x ACME_EMAIL=x POSTGRES_PASSWORD=x docker compose -p $project -f compose.prod.yaml down -v" >&2
   rm -f "$env_file" "$ca"
   exit 1
 fi
