@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Saves real responses from the PWHL HockeyTech/LeagueStat feed as test
 # fixtures. Responses are saved as the feed sent them, except that the client
-# key the feed echoes back under "Parameters" is replaced with REDACTED.
+# key, wherever the feed echoes it back, is replaced with REDACTED. Only the
+# key's own value is replaced, so other fields named "key" (the stats views
+# use one for column names) are left alone.
 # Re-run this only when the feed changes shape; tests never touch the network.
 #
 # Usage (from this directory):
@@ -24,6 +26,12 @@ set -euo pipefail
 
 if [[ -z "${PWHL_FEED_KEY:-}" ]]; then
   echo "PWHL_FEED_KEY must be set" >&2
+  exit 1
+fi
+# The key is put into a sed pattern below, so it must be plain letters and
+# digits (real keys are hex).
+if [[ ! "$PWHL_FEED_KEY" =~ ^[A-Za-z0-9]+$ ]]; then
+  echo "PWHL_FEED_KEY must be letters and digits only" >&2
   exit 1
 fi
 if [[ $# -lt 2 ]]; then
@@ -63,7 +71,7 @@ fetch() {
   if curl --fail --silent --show-error --max-time 30 \
     --user-agent "feed-client/1.0" \
     "${base}?${query}&${common}" |
-    sed 's/"key":"[^"]*"/"key":"REDACTED"/' >"$tmp" &&
+    sed "s/${PWHL_FEED_KEY}/REDACTED/g" >"$tmp" &&
     # Must be JSON (optionally wrapped in parentheses), and the key must
     # not appear anywhere, before it replaces the saved fixture.
     looks_like_json "$tmp" &&
