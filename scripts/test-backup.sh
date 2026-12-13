@@ -22,7 +22,8 @@ export COMPOSE_PROJECT=pwhfl-backuptest
 export COMPOSE_FILE=compose.prod.yaml
 env_file="$(mktemp)"
 export COMPOSE_ENV_FILES="$env_file"
-export BACKUP_DIR="$(mktemp -d)"
+BACKUP_DIR="$(mktemp -d)"
+export BACKUP_DIR
 cat >"$env_file" <<ENV
 SITE_ADDRESS=localhost
 ACME_EMAIL=backup-test@example.com
