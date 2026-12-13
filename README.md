@@ -268,7 +268,7 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
   ESLint, Vitest and a production build.
 - **Dependency audit (OSV):** checks both lockfiles against the OSV database,
   including its reports of malicious packages.
-- **Browser tests (accessibility):** builds the site and loads every page in
+- **Browser tests:** builds the site and loads every page in
   `web/e2e/pages.ts` in Chromium at desktop and phone widths, in light and
   dark mode, failing on any axe WCAG 2.2 A or AA violation. Runs inside the
   pinned Playwright container image; bump its tag together with

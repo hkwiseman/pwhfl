@@ -96,7 +96,7 @@ jobs:
         run: npm run build
 
   browser:
-    name: Browser tests (accessibility)
+    name: Browser tests
     # Loads every page listed in web/e2e/pages.ts in Chromium, at desktop and
     # phone widths, in light and dark mode, and fails on any axe WCAG 2.2
     # A/AA violation. API calls get fixed sample data (web/e2e/api.ts).
