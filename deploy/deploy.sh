@@ -20,7 +20,7 @@
 # backup from step 2 is the way back (see deploy/restore.sh).
 #
 # Settings (environment variables, all optional):
-#   COMPOSE_PROJECT   Compose project name    (default pwhfl)
+#   COMPOSE_PROJECT   Compose project name    (default pwhfl-prod)
 #   HEALTH_TIMEOUT    seconds to wait         (default 180)
 set -euo pipefail
 
@@ -34,9 +34,15 @@ fi
 trap 'rm -f "$0"' EXIT
 cd "$PWHFL_REPO"
 
-project="${COMPOSE_PROJECT:-pwhfl}"
+project="${COMPOSE_PROJECT:-pwhfl-prod}"
 timeout="${HEALTH_TIMEOUT:-180}"
-compose() { docker compose -p "$project" -f compose.prod.yaml "$@"; }
+# Compose lets exported shell variables override .env. A stale exported
+# POSTGRES_PASSWORD would give the API a password the database doesn't
+# have, so the server's .env is the only source of these settings.
+compose() {
+  env -u SITE_ADDRESS -u ACME_EMAIL -u POSTGRES_PASSWORD -u PWHL_FEED_KEY \
+    docker compose -p "$project" -f compose.prod.yaml "$@"
+}
 log() { echo "[deploy $(date -u +%H:%M:%S)] $*"; }
 
 # Refuse to run with local edits: the server should run exactly what's on
