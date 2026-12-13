@@ -30,6 +30,10 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgres://pwhfl:pwhfl@db:5432/pwhfl?sslmode=disable
+      # Only the import command uses the feed. Put the key in a .env file
+      # next to this one (see .env.example); it is never committed.
+      PWHL_FEED_URL: ${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}
+      PWHL_FEED_KEY: ${PWHL_FEED_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

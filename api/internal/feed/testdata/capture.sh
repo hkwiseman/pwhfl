@@ -7,9 +7,11 @@
 # Usage (from this directory):
 #   PWHL_FEED_KEY=... ./capture.sh SEASON_ID TEAM_ID GAME_ID...
 #   PWHL_FEED_KEY=... ./capture.sh players PLAYER_ID...
+#   PWHL_FEED_KEY=... ./capture.sh rosters SEASON_ID
 # Examples:
 #   PWHL_FEED_KEY=... ./capture.sh 11 3 379 380 381   # writes s11/...
 #   PWHL_FEED_KEY=... ./capture.sh players 259 28      # writes player_<id>.json
+#   PWHL_FEED_KEY=... ./capture.sh rosters 11          # teams + every team's roster
 #
 # PWHL_FEED_URL defaults to https://lscluster.hockeytech.com/feed/index.php.
 set -euo pipefail
@@ -19,7 +21,7 @@ if [[ -z "${PWHL_FEED_KEY:-}" ]]; then
   exit 1
 fi
 if [[ $# -lt 2 ]]; then
-  echo "usage: $0 SEASON_ID TEAM_ID GAME_ID... | $0 players PLAYER_ID..." >&2
+  echo "usage: $0 SEASON_ID TEAM_ID GAME_ID... | $0 players PLAYER_ID... | $0 rosters SEASON_ID" >&2
   exit 1
 fi
 
@@ -73,6 +75,24 @@ if [[ "$1" == "players" ]]; then
   shift
   for player in "$@"; do
     fetch "player_${player}.json" "feed=modulekit&view=player&category=profile&player_id=${player}"
+  done
+  exit 0
+fi
+
+if [[ "$1" == "rosters" ]]; then
+  season="$2"
+  dir="s${season}"
+  mkdir -p "$dir"
+  fetch "$dir/teams.json" "feed=modulekit&view=teamsbyseason&season_id=${season}"
+  # Team IDs come from the teams file just saved. They are checked to be
+  # plain numbers before being put in a URL or a file name.
+  ids="$(LC_ALL=C grep -o '"id":"[0-9]*"' "$dir/teams.json" | LC_ALL=C sed 's/[^0-9]//g')"
+  if [[ -z "$ids" ]]; then
+    echo "no team IDs found in $dir/teams.json" >&2
+    exit 1
+  fi
+  for team in $ids; do
+    fetch "$dir/roster_t${team}.json" "feed=modulekit&view=roster&team_id=${team}&season_id=${season}"
   done
   exit 0
 fi
