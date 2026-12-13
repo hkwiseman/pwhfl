@@ -14,8 +14,8 @@ What it checks:
   2. Sign-up asks for email and password on one form, and sign-in asks for
      email and password. Google is not offered unless turned on.
   3. A password from known breaches ("password123") is refused. This calls
-     the Have I Been Pwned range API, so it needs internet access; pass
-     --no-breach-check to skip it where that API is blocked.
+     the Have I Been Pwned range API: it is skipped (with a note) when that
+     API can't be reached, and --no-breach-check skips it outright.
   4. A new account gets a session, signing in with its password gives a
      new session for the same account, and its settings offer an
      authenticator app and backup codes (optional 2FA).
@@ -46,6 +46,19 @@ def call(method, url, body=None, token=None):
             return resp.status, json.load(resp)
     except urllib.error.HTTPError as err:
         return err.code, json.load(err)
+
+
+def hibp_reachable():
+    """True if the Have I Been Pwned range API answers from this machine.
+
+    Uses the machine's normal proxy settings, like Kratos's own lookups
+    would. The range "00000" is a fixed prefix, not anyone's password.
+    """
+    try:
+        with urllib.request.urlopen("https://api.pwnedpasswords.com/range/00000", timeout=10) as resp:
+            return resp.status == 200
+    except OSError:
+        return False
 
 
 def nodes(flow):
@@ -93,6 +106,12 @@ def main(kratos, mailpit=None, breach_check=True):
 
     email = f"smoke-{secrets.token_hex(6)}@example.com"
     url = kratos + "/self-service/registration?flow=" + reg["id"]
+    if breach_check and not hibp_reachable():
+        # Kratos lets sign-up through when the service is down (by design,
+        # ignore_network_errors), so the check below would fail for a reason
+        # that isn't ours. Say so loudly instead of failing.
+        print("skip a breached password is refused (Have I Been Pwned is unreachable from here)")
+        breach_check = False
     if breach_check:
         status, resp = call("POST", url, {"method": "password", "password": "password123",
                                           "traits": {"email": email}})
