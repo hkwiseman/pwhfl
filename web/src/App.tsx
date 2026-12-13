@@ -1,6 +1,7 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+import { AuthErrorPage, SignInPage, SignUpPage } from './auth/pages'
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
 import { RostersPage } from './rosters/RostersPage'
@@ -14,6 +15,9 @@ export function App() {
 /** Picks the page for a URL path. Each page is a full page load for now. */
 export function route(pathname: string) {
   if (pathname === '/style-guide') return <StyleGuide />
+  if (pathname === '/sign-in') return <SignInPage />
+  if (pathname === '/sign-up') return <SignUpPage />
+  if (pathname === '/auth-error') return <AuthErrorPage />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
   const team = /^\/rosters\/([A-Za-z]{2,4})\/?$/.exec(pathname)
   if (team) return <RostersPage code={team[1]} />

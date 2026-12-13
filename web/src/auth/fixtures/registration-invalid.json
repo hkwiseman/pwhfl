@@ -1,0 +1,102 @@
+{
+  "id": "02de488a-2dfe-47ee-91ff-dbbd5558d289",
+  "type": "browser",
+  "expires_at": "2026-12-13T16:37:06.996004Z",
+  "issued_at": "2026-12-13T16:27:06.996004Z",
+  "request_url": "http://localhost:5173/self-service/registration/browser",
+  "ui": {
+    "action": "http://localhost:5173/auth/self-service/registration?flow=02de488a-2dfe-47ee-91ff-dbbd5558d289",
+    "method": "POST",
+    "nodes": [
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "csrf_token",
+          "type": "hidden",
+          "value": "test-csrf-token",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {}
+      },
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "traits.email",
+          "type": "email",
+          "value": "not-an-email",
+          "required": true,
+          "autocomplete": "email",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [
+          {
+            "id": 4000040,
+            "text": "Enter a valid email address",
+            "type": "error",
+            "context": {
+              "value": "not-an-email"
+            }
+          }
+        ],
+        "meta": {
+          "label": {
+            "id": 1070002,
+            "text": "Email",
+            "type": "info",
+            "context": {
+              "name": "traits.email",
+              "title": "Email"
+            }
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "password",
+        "attributes": {
+          "name": "password",
+          "type": "password",
+          "required": true,
+          "autocomplete": "new-password",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070001,
+            "text": "Password",
+            "type": "info"
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "password",
+        "attributes": {
+          "name": "method",
+          "type": "submit",
+          "value": "password",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1040001,
+            "text": "Sign up",
+            "type": "info"
+          }
+        }
+      }
+    ]
+  },
+  "organization_id": null,
+  "state": "choose_method"
+}

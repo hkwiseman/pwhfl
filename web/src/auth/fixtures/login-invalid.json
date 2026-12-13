@@ -1,0 +1,103 @@
+{
+  "id": "5e74de6c-c77b-4ada-bb15-6d13f64f63da",
+  "organization_id": null,
+  "type": "browser",
+  "expires_at": "2026-12-13T16:37:37.094428Z",
+  "issued_at": "2026-12-13T16:27:37.094428Z",
+  "request_url": "http://localhost:5173/self-service/login/browser",
+  "ui": {
+    "action": "http://localhost:5173/auth/self-service/login?flow=5e74de6c-c77b-4ada-bb15-6d13f64f63da",
+    "method": "POST",
+    "nodes": [
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "csrf_token",
+          "type": "hidden",
+          "value": "test-csrf-token",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {}
+      },
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "identifier",
+          "type": "text",
+          "value": "ui-5712f411@example.com",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070002,
+            "text": "Email",
+            "type": "info",
+            "context": {
+              "name": "traits.email",
+              "title": "Email"
+            }
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "password",
+        "attributes": {
+          "name": "password",
+          "type": "password",
+          "required": true,
+          "autocomplete": "current-password",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070001,
+            "text": "Password",
+            "type": "info"
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "password",
+        "attributes": {
+          "name": "method",
+          "type": "submit",
+          "value": "password",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1010022,
+            "text": "Sign in with password",
+            "type": "info"
+          }
+        }
+      }
+    ],
+    "messages": [
+      {
+        "id": 4000006,
+        "text": "The provided credentials are invalid, check for spelling mistakes in your password or username, email address, or phone number.",
+        "type": "error"
+      }
+    ]
+  },
+  "created_at": "2026-12-13T16:27:37.095462Z",
+  "updated_at": "2026-12-13T16:27:37.095462Z",
+  "refresh": false,
+  "requested_aal": "aal1",
+  "state": "choose_method"
+}
