@@ -37,10 +37,15 @@ type Params struct {
 	Games   int       // games in the projected season
 }
 
-// DefaultParams are the report's starting values; see the PR for the
-// backtest behind them.
+// DefaultParams are the values chosen from the 2025-26 backtest
+// (projected from 2024-25 and 2024). K 10 was best or near best for
+// defenders and close for forwards; K 0 scored a little better for
+// forwards but sits at the edge of the grid and trusts small samples
+// fully, so it wasn't chosen from one season. KShots 150 is between the
+// forward (higher) and defender (75) best. Goalies get the same K; no
+// setting beat "same as last season" for them (10 returning goalies).
 func DefaultParams() Params {
-	return Params{Weights: []float64{3, 2, 1}, K: 30, KShots: 150, KGoalie: 30, Games: 30}
+	return Params{Weights: []float64{3, 2, 1}, K: 10, KShots: 150, KGoalie: 10, Games: 30}
 }
 
 // Season is one past season's totals.
