@@ -114,12 +114,12 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 
 // Shootout saves and goals against are listed apart and don't fail the
 // report: the feed counts blank shootout attempts differently from game
-// to game (Rooney: ours 12, feed 10 in 2024-25), and
+// to game (goalie 123: ours 12, feed 10 in 2024-25), and
 // neither stat is scored.
 func TestVerifyListsShootoutApart(t *testing.T) {
-	f := fakeTotals{goalies: []feed.GoalieTotals{{PlayerID: 123, FirstName: "Maddie", LastName: "Rooney",
+	f := fakeTotals{goalies: []feed.GoalieTotals{{PlayerID: 123, FirstName: "Shootout", LastName: "Goalie",
 		GamesPlayed: 20, Wins: 9, ShootoutSaves: 10, ShootoutGoalsAgainst: 4}}}
-	s := fakeSeason{goalies: []store.GoalieSeason{{PlayerID: 123, Name: "Maddie Rooney",
+	s := fakeSeason{goalies: []store.GoalieSeason{{PlayerID: 123, Name: "Shootout Goalie",
 		GamesPlayed: 20, Wins: 9, ShootoutSaves: 12, ShootoutGoalsAgainst: 3}}}
 	r, err := Verify(context.Background(), f, s, 5)
 	if err != nil {
@@ -127,8 +127,8 @@ func TestVerifyListsShootoutApart(t *testing.T) {
 	}
 	eq(t, "mismatches", len(r.Mismatches), 0)
 	eq(t, "shootout differences", len(r.Shootout), 2)
-	eq(t, "shootout saves", r.Shootout[0].String(), "player 123 Maddie Rooney: shootout saves ours 12, feed 10")
-	eq(t, "shootout GA", r.Shootout[1].String(), "player 123 Maddie Rooney: shootout goals against ours 3, feed 4")
+	eq(t, "shootout saves", r.Shootout[0].String(), "player 123 Shootout Goalie: shootout saves ours 12, feed 10")
+	eq(t, "shootout GA", r.Shootout[1].String(), "player 123 Shootout Goalie: shootout goals against ours 3, feed 4")
 	// Still compared: 15 goalie stats per goalie.
 	eq(t, "stats checked", r.StatsChecked, 15)
 	eq(t, "ok", r.OK(), true)
