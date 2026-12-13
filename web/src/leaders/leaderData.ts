@@ -49,6 +49,7 @@ export function skaterCard(p: ApiSkaterLeader): PlayerCardData {
       { label: 'GP', value: String(p.gp) },
     ],
     statsTitle: `${LAST_SEASON.label} stats`,
+    href: `/players/${p.id}`,
     stats: [
       { label: 'Goals', value: String(p.g) },
       { label: 'Assists', value: String(p.a) },
@@ -90,6 +91,7 @@ export function goalieCard(g: ApiGoalieLeader): PlayerCardData {
       { label: 'GP', value: String(g.gp) },
     ],
     statsTitle: `${LAST_SEASON.label} stats`,
+    href: `/players/${g.id}`,
     stats,
   }
 }

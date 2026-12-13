@@ -96,6 +96,7 @@ export function playerCard(p: ApiPlayer, team: ApiTeam, today: Date): PlayerCard
       { label: goalie ? 'Catches' : 'Shoots', value: goalie ? hand(p.catches) : hand(p.shoots) },
     ],
     statsTitle: 'Details',
+    href: `/players/${p.id}`,
     stats: [
       { label: 'Position', value: positionName(p.position) },
       { label: 'Born', value: p.birthdate ? longDate(p.birthdate) : 'Not listed' },
