@@ -59,10 +59,16 @@ describe('playerCard', () => {
     const card = playerCard({ ...base, firstName: 'Ann-Renée', lastName: 'Desbiens', jersey: '35', position: 'G', catches: 'L', heightIn: 70 }, team, day(2026, 12, 13))
     expect(card.subtitle).toBe('#35 · Goalie · Montréal Victoire')
     expect(card.highlights).toEqual([
-      { label: 'Age', value: '—' },
+      { label: 'Age', value: 'Not listed' },
       { label: 'Height', value: '5′10″' },
       { label: 'Catches', value: 'Left' },
     ])
     expect(card.stats).toContainEqual({ label: 'Born', value: 'Not listed' })
+  })
+
+  it('leaves out the number when the jersey is blank, but keeps 0 and 00', () => {
+    const team = { code: 'MTL', name: 'Montréal Victoire', city: '', nickname: '', conference: '' }
+    expect(playerCard({ ...base, jersey: '' }, team, new Date()).subtitle).toBe('Center · Montréal Victoire')
+    expect(playerCard({ ...base, jersey: '00' }, team, new Date()).subtitle).toBe('#00 · Center · Montréal Victoire')
   })
 })

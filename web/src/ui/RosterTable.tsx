@@ -74,7 +74,7 @@ export function RosterTable({
               <abbr title="Position">Pos</abbr>
             </th>
             <th scope="col" className="wide-only">
-              Shoots
+              <abbr title="Shooting hand (catching hand for goalies)">Hand</abbr>
             </th>
             <th scope="col" className="num">
               Age

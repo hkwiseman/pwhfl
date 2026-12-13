@@ -84,11 +84,12 @@ const hand = (h: 'L' | 'R' | null) => (h === 'L' ? 'Left' : h === 'R' ? 'Right' 
 /** The player card for one rostered player. */
 export function playerCard(p: ApiPlayer, team: ApiTeam, today: Date): PlayerCardData {
   const goalie = p.position === 'G'
-  const age = p.birthdate ? String(ageOn(p.birthdate, today)) : '—'
-  const height = p.heightIn === null ? '—' : feetInches(p.heightIn)
+  // Spelled out (not a dash) so screen readers say it too.
+  const age = p.birthdate ? String(ageOn(p.birthdate, today)) : 'Not listed'
+  const height = p.heightIn === null ? 'Not listed' : feetInches(p.heightIn)
   return {
     name: fullName(p),
-    subtitle: `#${p.jersey} · ${positionName(p.position)} · ${team.name}`,
+    subtitle: `${p.jersey === '' ? '' : `#${p.jersey} · `}${positionName(p.position)} · ${team.name}`,
     highlights: [
       { label: 'Age', value: age },
       { label: 'Height', value: height },
