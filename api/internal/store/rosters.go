@@ -81,8 +81,10 @@ var ErrEmptySeason = errors.New("store: refusing to save a season with no teams 
 // transaction: teams, players and staff are inserted or updated by ID (a
 // player detail the feed left blank never erases one we already have), and
 // roster spots and staff jobs for that season that are not in s are
-// removed. Other seasons are not touched. If anything fails, nothing
-// changes.
+// removed. Other seasons' roster spots and staff jobs are not touched, but
+// team, player and staff rows are shared by every season, so their details
+// (names, heights) always show the last import that filled them in,
+// whichever season it was. If anything fails, nothing changes.
 //
 // It returns how the import differs from what was saved. When those
 // changes are big (see Changes.Big) and s.AllowBigChanges is false, it
