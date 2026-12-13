@@ -372,3 +372,26 @@ func TestConcurrentImportsDontMix(t *testing.T) {
 		t.Errorf("season has %d roster spots, want 5", got)
 	}
 }
+
+// A later season's import with blank staff names must not erase the
+// names saved for that person.
+func TestImportKeepsKnownStaffNames(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	f := twoTeams()
+	f.rosters[3].Staff[0].FirstName, f.rosters[3].Staff[0].LastName = "", ""
+	if _, err := Rosters(ctx, f, st, 12, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT first_name || ' ' || last_name FROM staff WHERE id = 900`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Kori Cheverie" {
+		t.Errorf("staff 900 = %q, want Kori Cheverie", name)
+	}
+}

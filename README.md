@@ -167,7 +167,8 @@ stays for history. The whole season is saved in one transaction: if any
 team's roster fails to download or looks wrong, nothing changes. "Looks
 wrong" includes a response that echoes a different season or team than we
 asked for, a team with no players or no staff, and fewer teams than the
-season already has. Two imports of the same season never interleave.
+season already has. Two imports of the same season never interleave, but if they overlap, the
+one that saves last wins even if it fetched first, so run one at a time.
 
 | Table          | One row per                                      |
 | -------------- | ------------------------------------------------ |

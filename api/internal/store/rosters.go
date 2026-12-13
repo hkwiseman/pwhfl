@@ -178,9 +178,12 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 				INSERT INTO staff (id, first_name, last_name)
 				VALUES ($1, $2, $3)
 				ON CONFLICT (id) DO UPDATE SET
-					first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, updated_at = now()
+					first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
+					last_name = COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name),
+					updated_at = now()
 				WHERE (staff.first_name, staff.last_name)
-					IS DISTINCT FROM (EXCLUDED.first_name, EXCLUDED.last_name)`,
+					IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
+					                  COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name))`,
 				m.ID, m.FirstName, m.LastName); err != nil {
 				return fmt.Errorf("saving staff %d: %w", m.ID, err)
 			}
