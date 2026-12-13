@@ -1,0 +1,80 @@
+# Production stack: Caddy (HTTPS + the built web app), the Go API and
+# Postgres. Run on the server from the repo folder:
+#
+#   docker compose -f compose.prod.yaml up -d --build
+#
+# Settings come from a .env file next to this one (see .env.prod.example).
+# Only Caddy publishes ports; the API and database are reachable only on
+# the stack's private Docker network.
+
+name: pwhfl
+
+# Keep each container's logs to 5 files of 10 MB, so logs can't fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_USER: pwhfl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pwhfl
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pwhfl -d pwhfl"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  api:
+    build: ./api
+    environment:
+      PORT: "8080"
+      # POSTGRES_PASSWORD must be URL-safe (the setup guide uses hex).
+      DATABASE_URL: postgres://pwhfl:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/pwhfl?sslmode=disable
+      # Only the import commands use the feed.
+      PWHL_FEED_URL: ${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}
+      PWHL_FEED_KEY: ${PWHL_FEED_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  # Sign-in (Ory Kratos) joins here when it lands: a "kratos" service on
+  # this network with its own database in the db service, reached through
+  # Caddy (see web/Caddyfile). It publishes no ports of its own.
+
+  web:
+    build:
+      context: ./web
+      target: prod
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      # HTTP/3 runs over UDP.
+      - "443:443/udp"
+    volumes:
+      # Certificates and keys. Keep this volume: losing it means asking
+      # Let's Encrypt again, which has rate limits.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
