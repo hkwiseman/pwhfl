@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 import { describe, expect, it, vi } from 'vitest'
-import { getFlow, isOwnAuthURL, isSafeRedirect, logoutURL, parseFlow, startFlow, submitFlow, whoami, type Flow } from './kratos'
+import { getFlow, inputsOf, isOwnAuthURL, isSafeRedirect, logoutURL, parseFlow, startFlow, submitFlow, whoami, type Flow } from './kratos'
 // Real answers captured from Kratos v26.2.0 running our kratos/kratos.yml
 // (CSRF and logout tokens replaced with placeholders).
 import loginFixture from './fixtures/login.json'
@@ -34,35 +34,36 @@ function flowOf(body: unknown): Flow {
 describe('parseFlow', () => {
   it('reads a real sign-in flow', () => {
     const flow = flowOf(loginFixture)
+    const nodes = inputsOf(flow)
     expect(flow.id).toBe(loginFixture.id)
     expect(flow.action).toBe(`${ORIGIN}/auth/self-service/login?flow=${loginFixture.id}`)
-    expect(flow.nodes.map((n) => [n.group, n.name, n.inputType])).toEqual([
+    expect(nodes.map((n) => [n.group, n.name, n.inputType])).toEqual([
       ['default', 'csrf_token', 'hidden'],
       ['default', 'identifier', 'text'],
       ['password', 'password', 'password'],
       ['password', 'method', 'submit'],
     ])
-    expect(flow.nodes[1]?.label).toBe('Email')
-    expect(flow.nodes[0]?.value).toBe('test-csrf-token')
+    expect(nodes[1]?.label).toBe('Email')
+    expect(nodes[0]?.value).toBe('test-csrf-token')
   })
 
   it('reads a real sign-up flow', () => {
-    const names = flowOf(registrationFixture).nodes.map((n) => n.name)
+    const names = inputsOf(flowOf(registrationFixture)).map((n) => n.name)
     expect(names).toEqual(['csrf_token', 'traits.email', 'password', 'method'])
   })
 
   it('keeps flow-level and field-level messages', () => {
     expect(flowOf(loginInvalid).messages[0]?.id).toBe(4000006)
     expect(flowOf(registrationDuplicate).messages[0]?.text).toMatch(/exists already/)
-    const email = flowOf(registrationInvalid).nodes.find((n) => n.name === 'traits.email')
+    const email = inputsOf(flowOf(registrationInvalid)).find((n) => n.name === 'traits.email')
     expect(email?.messages).toEqual([{ id: 4000040, text: 'Enter a valid email address', type: 'error' }])
-    const pw = flowOf(registrationShort).nodes.find((n) => n.name === 'password')
+    const pw = inputsOf(flowOf(registrationShort)).find((n) => n.name === 'password')
     expect(pw?.messages[0]?.text).toMatch(/at least 10 characters/)
   })
 
   it('skips node types it does not draw yet', () => {
     const body = structuredClone(loginFixture) as { ui: { nodes: unknown[] } }
-    body.ui.nodes.push({ type: 'text', group: 'totp', attributes: { id: 'x', text: {} }, messages: [], meta: {} })
+    body.ui.nodes.push({ type: 'script', group: 'webauthn', attributes: { id: 'x', src: 'https://example.com/x.js' }, messages: [], meta: {} })
     expect(flowOf(body).nodes).toHaveLength(4)
   })
 
@@ -152,8 +153,14 @@ describe('submitFlow', () => {
     expect(await submitFlow(flow, values, reply(200, loginSuccess), ORIGIN)).toEqual({ kind: 'done', redirectTo: '/' })
   })
 
+  it('finishes sign-up on the page that asks for the emailed code', async () => {
+    const verifyId = registrationSuccess.continue_with[1]?.flow?.id
+    expect(await submitFlow(flow, values, reply(200, registrationSuccess), ORIGIN)).toEqual({ kind: 'done', redirectTo: `/verify?flow=${verifyId}` })
+    const offsite = { continue_with: [{ action: 'show_verification_ui', flow: { id: '1', url: 'https://evil.example/verify' } }] }
+    expect(await submitFlow(flow, values, reply(200, offsite), ORIGIN)).toEqual({ kind: 'done', redirectTo: '/' })
+  })
+
   it('finishes sign-up, following a same-site redirect only', async () => {
-    expect(await submitFlow(flow, values, reply(200, registrationSuccess), ORIGIN)).toEqual({ kind: 'done', redirectTo: '/' })
     const toLeaders = { continue_with: [{ action: 'redirect_browser_to', redirect_browser_to: `${ORIGIN}/leaders?s=8` }] }
     expect(await submitFlow(flow, values, reply(200, toLeaders), ORIGIN)).toEqual({ kind: 'done', redirectTo: '/leaders?s=8' })
     const elsewhere = { continue_with: [{ action: 'redirect_browser_to', redirect_browser_to: 'https://evil.example/' }] }
@@ -162,8 +169,8 @@ describe('submitFlow', () => {
 
   it('returns the flow with messages when Kratos finds problems', async () => {
     const result = await submitFlow(flow, values, reply(400, loginInvalid), ORIGIN)
-    expect(result.kind).toBe('invalid')
-    if (result.kind === 'invalid') expect(result.flow.messages[0]?.id).toBe(4000006)
+    expect(result.kind).toBe('flow')
+    if (result.kind === 'flow') expect(result.flow.messages[0]?.id).toBe(4000006)
   })
 
   it('follows a redirect to Google, but not elsewhere', async () => {

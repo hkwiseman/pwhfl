@@ -118,7 +118,7 @@ describe('HeaderAccount', () => {
       .mockResolvedValueOnce(json(200, here(logoutFixture)))
     vi.stubGlobal('fetch', fetchFn)
     render(<HeaderAccount />)
-    expect(await screen.findByText('Signed in as ann@example.com')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Account settings (signed in as ann@example.com)' })).toHaveAttribute('href', '/account')
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(go).toHaveBeenCalledWith(here(logoutFixture).logout_url))
   })

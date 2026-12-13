@@ -56,3 +56,37 @@ export function AuthErrorPage() {
     </div>
   )
 }
+
+/** Forgot password: Kratos emails a code, and the code signs you in to set a new one. */
+export function ResetPasswordPage() {
+  return (
+    <AuthFlowPage
+      kind="recovery"
+      title="Reset your password"
+      submitLabel={(flow) => (flow.state === 'sent_email' ? 'Continue' : 'Email me a code')}
+      footer={
+        <p>
+          Remembered it? <a href="/sign-in">Sign in</a>
+        </p>
+      }
+    />
+  )
+}
+
+/** Confirms an email address with the code Kratos sent. */
+export function VerifyPage() {
+  return (
+    <AuthFlowPage
+      kind="verification"
+      title="Verify your email"
+      submitLabel={(flow) => (flow.state === 'sent_email' ? 'Verify email' : 'Email me a code')}
+      footer={
+        <p>
+          <a href="/">Back to the home page</a>
+        </p>
+      }
+    />
+  )
+}
+
+export { AccountPage } from './AccountPage'
