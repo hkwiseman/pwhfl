@@ -434,7 +434,7 @@ func buildTeamGame(a *auditor, g GameSummary, teamID int, lu rawLineup, stints [
 	// decision flag if any stint has it.
 	type merged struct {
 		rawGoalieStint
-		seconds, sa, sv, ga, soSV, soGA int
+		stints, seconds, sa, sv, ga, soSV, soGA int
 	}
 	byID := map[int]*merged{}
 	for _, st := range stints {
@@ -448,8 +448,16 @@ func buildTeamGame(a *auditor, g GameSummary, teamID int, lu rawLineup, stints [
 		m.sa += int(st.ShotsAgainst)
 		m.sv += int(st.Saves)
 		m.ga += int(st.GoalsAgainst)
-		m.soSV += int(st.ShootoutSaves)
-		m.soGA += int(st.ShootoutGA)
+		// Shootout numbers are game totals that the feed repeats on every
+		// stint, like the decision flags, so they are taken once rather
+		// than added up. Stints that disagree mean we've misread the feed.
+		if m.stints > 0 && (m.soSV != int(st.ShootoutSaves) || m.soGA != int(st.ShootoutGA)) {
+			a.warn("feed: goalie stints disagree on shootout saves or goals against", "game_id", g.GameID,
+				"player_id", id, "saves", []int{m.soSV, int(st.ShootoutSaves)}, "goals_against", []int{m.soGA, int(st.ShootoutGA)})
+		}
+		m.soSV = max(m.soSV, int(st.ShootoutSaves))
+		m.soGA = max(m.soGA, int(st.ShootoutGA))
+		m.stints++
 		m.Win = m.Win || st.Win
 		m.Loss = m.Loss || st.Loss
 		m.OTLoss = m.OTLoss || st.OTLoss

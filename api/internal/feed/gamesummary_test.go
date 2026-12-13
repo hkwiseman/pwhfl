@@ -169,6 +169,45 @@ func TestGameSummaryShootout(t *testing.T) {
 	eq(t, "Desbiens shootout saves", des.ShootoutSaves, 5)
 }
 
+// A goalie who leaves and returns has one stint per stretch, and the feed
+// repeats the game's shootout saves and goals against on each of them.
+// They are counted once; the regular stats are added up. Expected values
+// were read from the saved JSON with a separate script.
+func TestGameSummaryShootoutWithRepeatedStints(t *testing.T) {
+	a, rec := newTestAuditor()
+	g, err := parseGameSummary(a, fixture(t, "s8/gamesummary_251.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noWarnings(t, rec)
+	// OTT 2 at BOS 1, shootout. Ahola has three stints.
+	ahola := goalie(t, g.Visitor, 238)
+	eq(t, "Ahola seconds/SA/SV/GA", [4]int{ahola.Seconds, ahola.ShotsAgainst, ahola.Saves, ahola.GoalsAgainst}, [4]int{3877, 32, 31, 1})
+	eq(t, "Ahola shootout saves/goals", [2]int{ahola.ShootoutSaves, ahola.ShootoutGoalsAgainst}, [2]int{3, 2})
+	eq(t, "Ahola win", ahola.Win, true)
+
+	g, err = parseGameSummary(a, fixture(t, "s8/gamesummary_276.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noWarnings(t, rec)
+	// MTL 4 at TOR 3, shootout. Kirk has two stints and takes the loss.
+	kirk := goalie(t, g.Home, 211)
+	eq(t, "Kirk seconds/SA/SV/GA", [4]int{kirk.Seconds, kirk.ShotsAgainst, kirk.Saves, kirk.GoalsAgainst}, [4]int{3888, 34, 31, 3})
+	eq(t, "Kirk shootout saves/goals", [2]int{kirk.ShootoutSaves, kirk.ShootoutGoalsAgainst}, [2]int{2, 4})
+	eq(t, "Kirk shootout loss", kirk.ShootoutLoss, true)
+}
+
+func TestGoalieStintsDisagreeingOnShootoutIsLogged(t *testing.T) {
+	a, rec := newTestAuditor()
+	data := bytes.Replace(fixture(t, "s8/gamesummary_276.json"),
+		[]byte(`"shootout_saves":"2"`), []byte(`"shootout_saves":"1"`), 1)
+	if _, err := parseGameSummary(a, data); err != nil {
+		t.Fatal(err)
+	}
+	assertLogged(t, rec, "disagree on shootout")
+}
+
 func TestGameSummaryOvertime(t *testing.T) {
 	// 2025-26: MIN 2 at MTL 3 in overtime.
 	g := parseFixtureGame(t, "s8/gamesummary_247.json")
