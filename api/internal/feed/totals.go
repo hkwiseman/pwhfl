@@ -5,6 +5,7 @@ package feed
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 )
@@ -306,7 +307,34 @@ func (c *Client) statview(ctx context.Context, view string, seasonID int) ([]byt
 	if err := checkEcho(view, data, seasonID, 0); err != nil {
 		return nil, err
 	}
+	// Both views share one envelope, so make sure this is the one we asked
+	// for and not, say, goalies returned for a skaters request.
+	var echo struct {
+		SiteKit struct {
+			Parameters struct {
+				Type string `json:"type"`
+			} `json:"Parameters"`
+		} `json:"SiteKit"`
+	}
+	if err := json.Unmarshal(data, &echo); err != nil {
+		return nil, fmt.Errorf("feed %s: reading echoed parameters: %w", view, err)
+	}
+	if got := echo.SiteKit.Parameters.Type; got != view {
+		return nil, fmt.Errorf("feed %s: response is for view %q", view, got)
+	}
 	return data, nil
+}
+
+// checkTotalsCount rejects an empty list (which would make every player
+// look unmatched) and one that fills the request limit (which may be cut off).
+func checkTotalsCount(view string, n int) error {
+	switch {
+	case n == 0:
+		return fmt.Errorf("feed %s: no players in the response", view)
+	case n >= totalsLimit:
+		return fmt.Errorf("feed %s: %d rows fills the limit, so the list may be cut off", view, n)
+	}
+	return nil
 }
 
 // SkaterTotals returns every skater's totals for a season.
@@ -316,10 +344,10 @@ func (c *Client) SkaterTotals(ctx context.Context, seasonID int) ([]SkaterTotals
 		return nil, err
 	}
 	out, err := parseSkaterTotals(c.audit, data)
-	if err == nil && len(out) >= totalsLimit {
-		err = fmt.Errorf("feed topscorers: %d rows fills the limit, so the list may be cut off", len(out))
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	return out, checkTotalsCount("topscorers", len(out))
 }
 
 // GoalieTotals returns every goalie's totals for a season.
@@ -329,8 +357,8 @@ func (c *Client) GoalieTotals(ctx context.Context, seasonID int) ([]GoalieTotals
 		return nil, err
 	}
 	out, err := parseGoalieTotals(c.audit, data)
-	if err == nil && len(out) >= totalsLimit {
-		err = fmt.Errorf("feed topgoalies: %d rows fills the limit, so the list may be cut off", len(out))
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	return out, checkTotalsCount("topgoalies", len(out))
 }

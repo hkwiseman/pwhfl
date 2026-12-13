@@ -11,6 +11,7 @@
 //
 //	api import-rosters -season 11   # load teams, players and coaches from the feed
 //	api import-games -season 8      # load every final game's box score (rosters first)
+//	api verify-games -season 8      # compare the saved games with the feed's season totals
 package main
 
 import (
@@ -50,8 +51,10 @@ func main() {
 		err = importRosters(ctx, logger, os.Args[2:])
 	case os.Args[1] == "import-games":
 		err = importGames(ctx, logger, os.Args[2:])
+	case os.Args[1] == "verify-games":
+		err = verifyGames(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -60,9 +63,9 @@ func main() {
 	}
 }
 
-// connect loads config, opens the Postgres pool and applies any pending
-// migrations. The caller closes the pool.
-func connect(ctx context.Context, logger *slog.Logger) (config.Config, *pgxpool.Pool, error) {
+// connect loads config, opens the Postgres pool and, when migrate is true,
+// applies any pending migrations. The caller closes the pool.
+func connect(ctx context.Context, logger *slog.Logger, migrate bool) (config.Config, *pgxpool.Pool, error) {
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return cfg, nil, fmt.Errorf("loading config: %w", err)
@@ -70,6 +73,9 @@ func connect(ctx context.Context, logger *slog.Logger) (config.Config, *pgxpool.
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return cfg, nil, err
+	}
+	if !migrate {
+		return cfg, pool, nil
 	}
 	// Bring the schema up to date first. If this fails the API exits, and
 	// Docker restarts it once Postgres is ready.
@@ -94,7 +100,7 @@ func importRosters(ctx context.Context, logger *slog.Logger, args []string) erro
 		return errors.New("usage: api import-rosters -season ID [-allow-big-changes]")
 	}
 
-	cfg, pool, err := connect(ctx, logger)
+	cfg, pool, err := connect(ctx, logger, true)
 	if err != nil {
 		return err
 	}
@@ -130,7 +136,7 @@ func importGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		return errors.New("usage: api import-games -season ID")
 	}
 
-	cfg, pool, err := connect(ctx, logger)
+	cfg, pool, err := connect(ctx, logger, true)
 	if err != nil {
 		return err
 	}
@@ -145,6 +151,57 @@ func importGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		"saved", sum.Saved, "players_added", len(sum.AddedPlayers), "warnings", len(sum.Warnings))
 	if err != nil {
 		return fmt.Errorf("importing season %d games (%d saved before the error; re-running is safe): %w", *season, sum.Saved, err)
+	}
+	return nil
+}
+
+// verifyGames adds up each player's saved games for a season and compares
+// every stat with the feed's season totals. Each difference is logged; any
+// difference (other than ice time, which the feed only has approximately)
+// makes the command fail.
+func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("verify-games", flag.ContinueOnError)
+	season := flags.Int("season", 0, "feed season ID, for example 8 for the 2025-26 regular season")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *season <= 0 || flags.NArg() > 0 {
+		return errors.New("usage: api verify-games -season ID")
+	}
+
+	// Verifying only reads, so it never changes the schema; run
+	// import-games (or start the API) first.
+	cfg, pool, err := connect(ctx, logger, false)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	client, err := feed.New(feed.Config{BaseURL: cfg.FeedURL, Key: cfg.FeedKey, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to verify: %w", err)
+	}
+	r, err := importer.Verify(ctx, client, store.New(pool), *season)
+	if err != nil {
+		return err
+	}
+	for _, m := range r.Mismatches {
+		logger.Warn("mismatch", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
+	for _, m := range r.IceTime {
+		logger.Info("ice time differs", "player_id", m.PlayerID, "name", m.Name,
+			"ours_s", m.Ours, "feed_s", m.Feed, "diff_s", m.Ours-m.Feed)
+	}
+	for _, m := range r.UncheckedSplits {
+		logger.Info("team split not checked", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
+	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
+		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),
+		"ice_time_differences", len(r.IceTime), "unchecked_team_splits", len(r.UncheckedSplits))
+	if !r.OK() {
+		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
 	return nil
 }
@@ -179,7 +236,7 @@ func logChanges(logger *slog.Logger, c store.Changes) {
 
 // serve runs the HTTP API until ctx is cancelled.
 func serve(ctx context.Context, logger *slog.Logger) error {
-	cfg, pool, err := connect(ctx, logger)
+	cfg, pool, err := connect(ctx, logger, true)
 	if err != nil {
 		return err
 	}

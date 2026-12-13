@@ -184,3 +184,114 @@ func (st *Store) ReplaceGame(ctx context.Context, g Game) (addedPlayers []int, e
 	})
 	return addedPlayers, err
 }
+
+// SkaterSeason is one skater's summed per-game rows for one team (or, with
+// TeamID 0, every team) in a season.
+type SkaterSeason struct {
+	PlayerID           int
+	TeamID             int // 0 for the all-teams total
+	Name               string
+	GamesPlayed        int
+	Goals              int
+	Assists            int
+	PowerPlayGoals     int
+	PowerPlayAssists   int
+	ShortHandedGoals   int
+	ShortHandedAssists int
+	GameWinningGoals   int
+	Shots              int
+	Hits               int
+	BlockedShots       int
+	PenaltyMinutes     int
+	PlusMinus          int
+	FaceoffWins        int
+	FaceoffAttempts    int
+	IceTimeSeconds     int
+	GamesWithoutTOI    int // games with no ice time from the feed
+}
+
+// GoalieSeason is one goalie's summed per-game rows for a season.
+type GoalieSeason struct {
+	PlayerID             int
+	Name                 string
+	GamesPlayed          int
+	Seconds              int
+	ShotsAgainst         int
+	Saves                int
+	GoalsAgainst         int
+	Wins                 int
+	Losses               int
+	OTLosses             int
+	ShootoutLosses       int
+	Shutouts             int
+	ShootoutSaves        int
+	ShootoutGoalsAgainst int
+	Goals                int
+	Assists              int
+	PenaltyMinutes       int
+}
+
+// SeasonGameCount returns how many games of a season are saved.
+func (st *Store) SeasonGameCount(ctx context.Context, seasonID int) (int, error) {
+	var n int
+	err := st.pool.QueryRow(ctx, `SELECT count(*) FROM games WHERE season_id = $1`, seasonID).Scan(&n)
+	return n, err
+}
+
+// SkaterSeasons sums every skater's per-game rows in a season: one row per
+// player for all teams together (TeamID 0), plus one per player and team.
+func (st *Store) SkaterSeasons(ctx context.Context, seasonID int) ([]SkaterSeason, error) {
+	rows, err := st.pool.Query(ctx, `
+		SELECT s.player_id, COALESCE(s.team_id, 0), p.first_name || ' ' || p.last_name,
+		       count(*), sum(s.goals), sum(s.assists), sum(s.pp_goals), sum(s.pp_assists),
+		       sum(s.sh_goals), sum(s.sh_assists), sum(s.gw_goals), sum(s.shots), sum(s.hits),
+		       sum(s.blocked_shots), sum(s.penalty_minutes), sum(s.plus_minus),
+		       sum(s.faceoff_wins), sum(s.faceoff_attempts),
+		       COALESCE(sum(s.toi_seconds), 0), count(*) FILTER (WHERE s.toi_seconds IS NULL)
+		FROM skater_games s
+		JOIN games g ON g.id = s.game_id
+		JOIN players p ON p.id = s.player_id
+		WHERE g.season_id = $1
+		GROUP BY GROUPING SETS ((s.player_id, p.first_name, p.last_name),
+		                        (s.player_id, p.first_name, p.last_name, s.team_id))
+		ORDER BY 1, 2`, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("summing skater games: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (SkaterSeason, error) {
+		var s SkaterSeason
+		err := r.Scan(&s.PlayerID, &s.TeamID, &s.Name, &s.GamesPlayed, &s.Goals, &s.Assists,
+			&s.PowerPlayGoals, &s.PowerPlayAssists, &s.ShortHandedGoals, &s.ShortHandedAssists,
+			&s.GameWinningGoals, &s.Shots, &s.Hits, &s.BlockedShots, &s.PenaltyMinutes, &s.PlusMinus,
+			&s.FaceoffWins, &s.FaceoffAttempts, &s.IceTimeSeconds, &s.GamesWithoutTOI)
+		return s, err
+	})
+}
+
+// GoalieSeasons sums every goalie's per-game rows in a season.
+func (st *Store) GoalieSeasons(ctx context.Context, seasonID int) ([]GoalieSeason, error) {
+	rows, err := st.pool.Query(ctx, `
+		SELECT gg.player_id, p.first_name || ' ' || p.last_name, count(*), sum(gg.seconds),
+		       sum(gg.shots_against), sum(gg.saves), sum(gg.goals_against),
+		       count(*) FILTER (WHERE gg.decision = 'W'), count(*) FILTER (WHERE gg.decision = 'L'),
+		       count(*) FILTER (WHERE gg.decision = 'OTL'), count(*) FILTER (WHERE gg.decision = 'SOL'),
+		       count(*) FILTER (WHERE gg.shutout),
+		       sum(gg.shootout_saves), sum(gg.shootout_goals_against),
+		       sum(gg.goals), sum(gg.assists), sum(gg.penalty_minutes)
+		FROM goalie_games gg
+		JOIN games g ON g.id = gg.game_id
+		JOIN players p ON p.id = gg.player_id
+		WHERE g.season_id = $1
+		GROUP BY gg.player_id, p.first_name, p.last_name
+		ORDER BY 1`, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("summing goalie games: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GoalieSeason, error) {
+		var g GoalieSeason
+		err := r.Scan(&g.PlayerID, &g.Name, &g.GamesPlayed, &g.Seconds, &g.ShotsAgainst, &g.Saves,
+			&g.GoalsAgainst, &g.Wins, &g.Losses, &g.OTLosses, &g.ShootoutLosses, &g.Shutouts,
+			&g.ShootoutSaves, &g.ShootoutGoalsAgainst, &g.Goals, &g.Assists, &g.PenaltyMinutes)
+		return g, err
+	})
+}

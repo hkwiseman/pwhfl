@@ -119,6 +119,8 @@ npm run dev        # Vite on localhost:5173, expects the API on :8080
 Schema changes are plain SQL files in `api/migrations/`, run by
 [goose](https://github.com/pressly/goose). The API applies any new ones when
 it starts, holding a Postgres lock so two copies never run them at once.
+The import commands apply them too; `verify-games` only reads and never
+changes the schema.
 
 To change the schema, add the next numbered file (for example
 `00002_create_teams.sql`) with `-- +goose Up` and `-- +goose Down` sections.
