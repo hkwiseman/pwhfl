@@ -295,6 +295,7 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	for id, r := range f.rosters {
 		for i := range r.Players {
 			r.Players[i].Height, r.Players[i].Shoots, r.Players[i].Birthdate = "", "", time.Time{}
+			r.Players[i].FirstName = ""
 		}
 		f.rosters[id] = r
 	}
@@ -302,11 +303,11 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 		t.Fatal(err)
 	}
 	var height int
-	var shoots, birth string
-	if err := pool.QueryRow(ctx, `SELECT height_in, shoots, birthdate::text FROM players WHERE id = 31`).Scan(&height, &shoots, &birth); err != nil {
+	var first, shoots, birth string
+	if err := pool.QueryRow(ctx, `SELECT first_name, height_in, shoots, birthdate::text FROM players WHERE id = 31`).Scan(&first, &height, &shoots, &birth); err != nil {
 		t.Fatal(err)
 	}
-	if height != 68 || shoots != "L" || birth != "1999-03-04" {
-		t.Errorf("after a blank import: height %d, shoots %s, born %s; want 68, L, 1999-03-04", height, shoots, birth)
+	if first != "Marie-Philip" || height != 68 || shoots != "L" || birth != "1999-03-04" {
+		t.Errorf("after a blank import: %s, height %d, shoots %s, born %s; want Marie-Philip, 68, L, 1999-03-04", first, height, shoots, birth)
 	}
 }

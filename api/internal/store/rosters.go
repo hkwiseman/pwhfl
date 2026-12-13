@@ -127,7 +127,8 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 				INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)
 				VALUES ($1, $2, $3, $4, $5, $6, $7)
 				ON CONFLICT (id) DO UPDATE SET
-					first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name,
+					first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name),
+					last_name = EXCLUDED.last_name,
 					shoots = COALESCE(EXCLUDED.shoots, players.shoots),
 					catches = COALESCE(EXCLUDED.catches, players.catches),
 					birthdate = COALESCE(EXCLUDED.birthdate, players.birthdate),
@@ -135,7 +136,7 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 					updated_at = now()
 				WHERE (players.first_name, players.last_name, players.shoots, players.catches,
 				       players.birthdate, players.height_in)
-					IS DISTINCT FROM (EXCLUDED.first_name, EXCLUDED.last_name,
+					IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name), EXCLUDED.last_name,
 					       COALESCE(EXCLUDED.shoots, players.shoots), COALESCE(EXCLUDED.catches, players.catches),
 					       COALESCE(EXCLUDED.birthdate, players.birthdate), COALESCE(EXCLUDED.height_in, players.height_in))`,
 				p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn); err != nil {

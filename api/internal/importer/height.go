@@ -13,7 +13,8 @@ import (
 var heightRE = regexp.MustCompile(`^([4-7])'\s*(\d{1,2})\s*(?:"|''|')?$`)
 
 // ParseHeight turns the feed's height text into total inches. It returns
-// false for empty or unrecognized text, and for inches of 12 or more.
+// false for empty or unrecognized text, for inches of 12 or more, and for
+// anything outside 4'0" to 7'0".
 func ParseHeight(s string) (int, bool) {
 	s = strings.TrimSpace(s)
 	s = strings.NewReplacer("’", "'", "′", "'", "”", `"`, "″", `"`).Replace(s)
@@ -23,8 +24,11 @@ func ParseHeight(s string) (int, bool) {
 	}
 	feet, _ := strconv.Atoi(m[1])
 	inches, _ := strconv.Atoi(m[2])
-	if inches > 11 {
+	total := feet*12 + inches
+	// 48-84 matches the players.height_in CHECK, so a bad value fails here
+	// (saved as unknown, with a warning) instead of aborting the import.
+	if inches > 11 || total < 48 || total > 84 {
 		return 0, false
 	}
-	return feet*12 + inches, true
+	return total, true
 }
