@@ -64,6 +64,16 @@ describe('layout.css wordmark motion', () => {
     expect(inside).toMatch(/\.wordmark--play[^{]*\{[^}]*animation/)
   })
 
+  it('shows plain text with no art in forced-colors mode', () => {
+    const start = css.indexOf('@media (forced-colors: active)')
+    expect(start).toBeGreaterThan(-1)
+    const block = css.slice(start, css.indexOf('\n}\n', start))
+    for (const part of ['.wordmark__crystal', '.wordmark__art', '.wordmark__flakes']) {
+      expect(block).toContain(part)
+    }
+    expect(block).toMatch(/display:\s*none/)
+  })
+
   it('uses flat colors only (no gradients, glows or shadows)', () => {
     const rules = css.match(/\.wordmark[^{]*\{[^}]*\}/g) ?? []
     for (const rule of rules) expect(rule).not.toMatch(/gradient|shadow|blur|filter/)

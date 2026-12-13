@@ -200,6 +200,7 @@
     color: inherit;
   }
 
+  .wordmark__crystal,
   .wordmark__art,
   .wordmark__flakes {
     display: none;
