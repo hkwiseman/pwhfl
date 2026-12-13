@@ -33,7 +33,7 @@ func TestImportSavedSchedules(t *testing.T) {
 		if _, err := Rosters(ctx, client, st, c.id, Options{}, quietLogger()); err != nil {
 			t.Fatal(err)
 		}
-		sum, err := Schedule(ctx, client, st, c.id, false)
+		sum, err := Schedule(ctx, client, st, c.id, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", c.season, err)
 		}
@@ -59,7 +59,7 @@ func TestImportSavedSchedules(t *testing.T) {
 		eq(t, c.season+" saved TBD", tbd, c.tbd)
 
 		// Re-importing the same feed changes nothing.
-		again, err := Schedule(ctx, client, st, c.id, false)
+		again, err := Schedule(ctx, client, st, c.id, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +130,7 @@ func TestScheduleImportGuardsDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Schedule(ctx, editedFeed(full), st, 11, false); err != nil {
+	if _, err := Schedule(ctx, editedFeed(full), st, 11, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -150,7 +150,7 @@ func TestScheduleImportGuardsDrops(t *testing.T) {
 		edited = append(edited, g)
 	}
 
-	sum, err := Schedule(ctx, editedFeed(edited), st, 11, false)
+	sum, err := Schedule(ctx, editedFeed(edited), st, 11, nil)
 	if !errors.Is(err, store.ErrScheduleDrops) {
 		t.Fatalf("error = %v, want ErrScheduleDrops", err)
 	}
@@ -159,7 +159,15 @@ func TestScheduleImportGuardsDrops(t *testing.T) {
 		t.Errorf("refused import still changed the table: %d rows, want 180", n)
 	}
 
-	sum, err = Schedule(ctx, editedFeed(edited), st, 11, true)
+	// Approving only one of the two missing games still saves nothing.
+	if _, err := Schedule(ctx, editedFeed(edited), st, 11, []int{400}); !errors.Is(err, store.ErrScheduleDrops) {
+		t.Fatalf("one of two drops approved: error = %v, want ErrScheduleDrops", err)
+	}
+	if n := count(t, pool, "schedule_games"); n != 180 {
+		t.Errorf("partly approved import still changed the table: %d rows, want 180", n)
+	}
+
+	sum, err = Schedule(ctx, editedFeed(edited), st, 11, []int{401, 400})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,9 +182,43 @@ func TestScheduleImportGuardsDrops(t *testing.T) {
 func TestScheduleImportNeedsRosters(t *testing.T) {
 	pool := dbtest.New(t)
 	client, _ := savedSeasonFeed(t, "s11")
-	_, err := Schedule(context.Background(), client, store.New(pool), 11, false)
+	_, err := Schedule(context.Background(), client, store.New(pool), 11, nil)
 	if !errors.Is(err, store.ErrSeasonNotImported) {
 		t.Fatalf("error = %v, want ErrSeasonNotImported", err)
+	}
+}
+
+func TestScheduleImportRefusesAnotherSeasonsGame(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	st := store.New(pool)
+	old, _ := savedSeasonFeed(t, "s8")
+	cur, _ := savedSeasonFeed(t, "s11")
+	for _, c := range []struct {
+		id     int
+		client *feed.Client
+	}{{8, old}, {11, cur}} {
+		if _, err := Rosters(ctx, c.client, st, c.id, Options{}, quietLogger()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Schedule(ctx, c.client, st, c.id, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A 2026-27 response that reuses 2025-26 game 227's ID.
+	full, err := cur.Schedule(ctx, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := full[0]
+	extra.ID = 227
+	_, err = Schedule(ctx, editedFeed(append(full, extra)), st, 11, nil)
+	if !errors.Is(err, store.ErrOtherSeasonGame) {
+		t.Fatalf("error = %v, want ErrOtherSeasonGame", err)
+	}
+	var season int
+	if err := pool.QueryRow(ctx, `SELECT season_id FROM schedule_games WHERE id = 227`).Scan(&season); err != nil || season != 8 {
+		t.Errorf("game 227 season = %d (%v), want 8", season, err)
 	}
 }
 
@@ -188,6 +230,11 @@ func TestBuildScheduleGameRejectsBadEntries(t *testing.T) {
 	}
 	if _, err := BuildScheduleGame(11, good); err != nil {
 		t.Fatalf("good game rejected: %v", err)
+	}
+	so := good
+	so.Overtime, so.Shootout = true, true
+	if _, err := BuildScheduleGame(11, so); err != nil {
+		t.Fatalf("3-2 shootout rejected: %v", err)
 	}
 	for _, c := range []struct {
 		name   string
@@ -203,6 +250,7 @@ func TestBuildScheduleGameRejectsBadEntries(t *testing.T) {
 		{"final flag without final status", func(g *feed.ScheduledGame) { g.Status = feed.StatusInProgress }},
 		{"final status without final flag", func(g *feed.ScheduledGame) { g.Final = false }},
 		{"shootout without overtime", func(g *feed.ScheduledGame) { g.Shootout = true }},
+		{"shootout won by two", func(g *feed.ScheduledGame) { g.Overtime, g.Shootout, g.HomeGoals = true, true, 4 }},
 		{"score before the start", func(g *feed.ScheduledGame) {
 			g.Started, g.Final, g.Status = false, false, feed.StatusScheduled
 		}},
@@ -213,4 +261,47 @@ func TestBuildScheduleGameRejectsBadEntries(t *testing.T) {
 			t.Errorf("%s: accepted", c.name)
 		}
 	}
+}
+
+func TestScheduleImportsOfOneSeasonRunOneAtATime(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	st := store.New(pool)
+	client, _ := savedSeasonFeed(t, "s11")
+	if _, err := Rosters(ctx, client, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the season's schedule lock the way an import would.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Runs before the pool closes, even if the test fails early.
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, 0x53434844, 11); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := Schedule(ctx, client, st, 11, nil)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("import finished while another held the lock (err %v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("import still waiting after the lock was released")
+	}
+	eq(t, "rows", count(t, pool, "schedule_games"), 180)
 }

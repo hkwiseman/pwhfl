@@ -18,7 +18,7 @@ type ScheduleFeed interface {
 
 // ScheduleSaver is the part of store.Store the schedule import uses.
 type ScheduleSaver interface {
-	ReplaceSeasonSchedule(ctx context.Context, seasonID int, games []store.ScheduleGame, allowDrops bool) (store.ScheduleChanges, error)
+	ReplaceSeasonSchedule(ctx context.Context, seasonID int, games []store.ScheduleGame, allowDrops []int) (store.ScheduleChanges, error)
 }
 
 // ScheduleSummary says what a schedule import did.
@@ -30,8 +30,9 @@ type ScheduleSummary struct {
 
 // Schedule saves every game on a season's schedule, played or not. It
 // checks each game first and saves nothing if any looks wrong. Saved games
-// the feed no longer lists are only removed when allowDrops is true.
-func Schedule(ctx context.Context, f ScheduleFeed, s ScheduleSaver, seasonID int, allowDrops bool) (ScheduleSummary, error) {
+// the feed no longer lists are only removed when every one of them is in
+// allowDrops (the IDs an earlier, refused run listed).
+func Schedule(ctx context.Context, f ScheduleFeed, s ScheduleSaver, seasonID int, allowDrops []int) (ScheduleSummary, error) {
 	var sum ScheduleSummary
 	sched, err := f.Schedule(ctx, seasonID)
 	if err != nil {
@@ -89,6 +90,9 @@ func BuildScheduleGame(seasonID int, sg feed.ScheduledGame) (store.ScheduleGame,
 		return fail("final score is tied %d-%d", sg.HomeGoals, sg.VisitorGoals)
 	case sg.Shootout && !sg.Overtime:
 		return fail("shootout without overtime")
+	case sg.Final && sg.Shootout && abs(sg.HomeGoals-sg.VisitorGoals) != 1:
+		// The shootout winner gets one goal on a tied score.
+		return fail("shootout final %d-%d isn't won by one goal", sg.VisitorGoals, sg.HomeGoals)
 	case !sg.Started && (sg.HomeGoals != 0 || sg.VisitorGoals != 0):
 		return fail("not started but the score is %d-%d", sg.VisitorGoals, sg.HomeGoals)
 	}
@@ -100,4 +104,11 @@ func BuildScheduleGame(seasonID int, sg feed.ScheduledGame) (store.ScheduleGame,
 		Started: sg.Started, Final: sg.Final, Overtime: sg.Overtime, Shootout: sg.Shootout,
 		GameType: sg.GameType, Venue: sg.Venue,
 	}, nil
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
