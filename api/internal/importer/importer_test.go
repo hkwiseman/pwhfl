@@ -498,3 +498,42 @@ func TestImportKeepsKnownStaffNames(t *testing.T) {
 		t.Errorf("staff 900 = %q, want Kori Cheverie", name)
 	}
 }
+
+// SeasonPlayers lists everyone on a season's rosters with her team code,
+// for the projections.
+func TestSeasonPlayers(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	f := twoTeams()
+	if _, err := Rosters(ctx, f, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.SeasonPlayers(ctx, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for _, r := range f.rosters {
+		want += len(r.Players)
+	}
+	if len(got) != want {
+		t.Fatalf("%d players, want %d", len(got), want)
+	}
+	stacey := false
+	for i, p := range got {
+		stacey = stacey || p.ID == 33
+		if i > 0 && p.ID <= got[i-1].ID {
+			t.Errorf("not sorted by ID: %d after %d", p.ID, got[i-1].ID)
+		}
+		if p.ID == 33 && (p.LastName != "Stacey" || p.TeamCode != "MTL") {
+			t.Errorf("Stacey: %+v", p)
+		}
+	}
+	if !stacey {
+		t.Error("Stacey (33) missing")
+	}
+	if none, err := st.SeasonPlayers(ctx, 5); err != nil || len(none) != 0 {
+		t.Errorf("season without rosters: %v, %v", none, err)
+	}
+}
