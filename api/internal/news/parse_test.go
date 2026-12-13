@@ -14,7 +14,7 @@ import (
 
 func parseFile(t *testing.T, name string) ([]Entry, Skipped) {
 	t.Helper()
-	f, err := os.Open("testdata/" + name)
+	f, err := os.DirFS("testdata").Open(name)
 	if err != nil {
 		t.Fatal(err)
 	}
