@@ -169,14 +169,23 @@
   place-items: center;
   min-width: 1.5rem;
   height: 1.5rem;
-  padding: 0 3px;
+  /* The stripe covers the first 5px (1px border + 4px stripe). */
+  padding: 0 3px 0 calc(3px + 5px);
   border-radius: var(--radius-sm);
-  color: #ffffff;
+  background: var(--chip-fill);
+  color: var(--chip-text);
   font-size: 0.5625rem;
   font-weight: var(--weight-bold);
   letter-spacing: 0.02em;
-  /* Several team colors are near-black; the ring keeps the chip visible on a dark page. */
-  box-shadow: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.35));
+  /*
+   * A 1px border (black on light pages, white on dark) wraps a 4px stripe in
+   * the team's accent color. The border keeps light stripes (MIN white) and
+   * dark ones (NY navy) visible against the page. Listed first, so it is
+   * painted on top of the stripe.
+   */
+  box-shadow:
+    inset 0 0 0 1px light-dark(#000000, #ffffff),
+    inset 5px 0 0 var(--chip-stripe);
 }
 
 /* ---- Roster ---- */

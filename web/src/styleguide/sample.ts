@@ -1,6 +1,6 @@
 /**
  * Sample data for the style guide. The players and their numbers are made
- * up. Team names are real; see ui/teams.ts for where the colors came from.
+ * up. Team names are real; see ui/teams.ts for the chip colors.
  */
 import type { Team } from '../ui/TeamChip'
 import { TEAMS } from '../ui/teams'
