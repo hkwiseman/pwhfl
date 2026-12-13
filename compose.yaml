@@ -34,6 +34,8 @@ services:
       # next to this one (see .env.example); it is never committed.
       PWHL_FEED_URL: ${PWHL_FEED_URL:-https://lscluster.hockeytech.com/feed/index.php}
       PWHL_FEED_KEY: ${PWHL_FEED_KEY:-}
+      # Optional; YouTube videos on the news page are skipped without it.
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

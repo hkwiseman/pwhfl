@@ -26,6 +26,11 @@ func TestLoad(t *testing.T) {
 			want: Config{Port: 8080, DatabaseURL: "postgres://x", NewsPollInterval: 30 * time.Minute},
 		},
 		{
+			name: "reads the YouTube key, trimmed",
+			env:  map[string]string{"DATABASE_URL": "postgres://x", "YOUTUBE_API_KEY": " yt-key\n"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", NewsPollInterval: 30 * time.Minute, YouTubeAPIKey: "yt-key"},
+		},
+		{
 			name: "reads port",
 			env:  map[string]string{"PORT": "9000", "DATABASE_URL": "postgres://x"},
 			want: Config{Port: 9000, DatabaseURL: "postgres://x", NewsPollInterval: 30 * time.Minute},

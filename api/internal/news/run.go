@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/hkwiseman/pwhfl/api/internal/store"
 )
@@ -17,19 +18,23 @@ type Store interface {
 	SaveNewsItems(ctx context.Context, sourceID int, items []store.NewsItem) (int, error)
 	RecordNewsFetch(ctx context.Context, sourceID int, etag, lastModified string, fetchErr error) error
 	TagNames(ctx context.Context) ([]store.Player, []store.Team, error)
+	PurgeStaleVideos(ctx context.Context, cutoff time.Time) (int, error)
 }
 
 // Summary counts what one FetchAll did.
 type Summary struct {
-	Sources int // enabled RSS sources read
+	Sources int // enabled sources read
 	Failed  int
 	Added   int // new items saved
+	Purged  int // YouTube videos deleted after 30 days without a refresh
 }
 
-// FetchAll reads every enabled RSS source once and saves new items.
-// Disabled sources are never contacted. Teasers are dropped for sources
-// that haven't allowed them. One source failing doesn't stop the others;
-// its error is saved on the source and counted.
+// FetchAll reads every enabled source once and saves new items.
+// Disabled sources are never contacted. YouTube sources are skipped when
+// there's no API key. Teasers are dropped for sources that haven't allowed
+// them. One source failing doesn't stop the others; its error is saved on
+// the source and counted. Last, YouTube videos not refreshed in 30 days
+// are deleted, as YouTube's policies require.
 func FetchAll(ctx context.Context, st Store, f Fetcher, logger *slog.Logger) (Summary, error) {
 	var sum Summary
 	sources, err := st.NewsSources(ctx)
@@ -41,11 +46,22 @@ func FetchAll(ctx context.Context, st Store, f Fetcher, logger *slog.Logger) (Su
 		return sum, err
 	}
 	for _, src := range sources {
-		if !src.Enabled || src.Kind != store.SourceRSS {
+		if !src.Enabled {
 			continue
 		}
 		if ctx.Err() != nil {
 			return sum, ctx.Err()
+		}
+		if src.Kind == store.SourceYouTube {
+			if f.YouTube.Key == "" {
+				logger.Warn("news source skipped: YOUTUBE_API_KEY is not set", "source", src.Slug)
+				continue
+			}
+			sum.Sources++
+			if err := fetchVideos(ctx, st, f.YouTube, src, tagger, &sum, logger); err != nil {
+				return sum, err
+			}
+			continue
 		}
 		sum.Sources++
 		res, err := f.Fetch(ctx, src.FeedURL, src.ETag, src.LastModified)
@@ -67,7 +83,50 @@ func FetchAll(ctx context.Context, st Store, f Fetcher, logger *slog.Logger) (Su
 			return sum, errors.Join(err, rerr)
 		}
 	}
+	purged, err := st.PurgeStaleVideos(ctx, time.Now().Add(-YouTubeRetention))
+	if err != nil {
+		return sum, err
+	}
+	sum.Purged = purged
+	if purged > 0 {
+		logger.Info("stale videos deleted", "count", purged)
+	}
 	return sum, nil
+}
+
+// fetchVideos reads one YouTube channel's latest uploads and saves them.
+// A YouTube error is recorded on the source and counted; only a database
+// error is returned.
+func fetchVideos(ctx context.Context, st Store, yt YouTube, src store.NewsSource, tagger *Tagger, sum *Summary, logger *slog.Logger) error {
+	videos, err := yt.LatestUploads(ctx, src.YouTubeChannel)
+	if err == nil {
+		var added int
+		added, err = st.SaveNewsItems(ctx, src.ID, videoItems(videos, src.TeasersAllowed, tagger))
+		sum.Added += added
+		logger.Info("videos fetched", "source", src.Slug, "items", len(videos), "added", added)
+	}
+	if err != nil {
+		sum.Failed++
+		logger.Warn("video fetch failed", "source", src.Slug, "error", err)
+	}
+	if rerr := st.RecordNewsFetch(ctx, src.ID, "", "", err); rerr != nil {
+		return errors.Join(err, rerr)
+	}
+	return nil
+}
+
+// videoItems turns videos into rows, tagged from title and description.
+func videoItems(videos []Video, teasers bool, tagger *Tagger) []store.NewsItem {
+	items := make([]store.NewsItem, 0, len(videos))
+	for _, v := range videos {
+		it := store.NewsItem{URL: v.URL(), Title: v.Title, Kind: v.Kind, PublishedAt: v.PublishedAt, VideoID: v.ID}
+		it.PlayerIDs, it.TeamIDs = tagger.Tag(v.Title, v.Description)
+		if teasers {
+			it.Teaser = v.Description
+		}
+		items = append(items, it)
+	}
+	return items
 }
 
 func loadTagger(ctx context.Context, st Store) (*Tagger, error) {
