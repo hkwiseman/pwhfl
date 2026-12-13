@@ -56,6 +56,12 @@ type VerifyReport struct {
 	// IceTime lists ice time differences apart from Mismatches, because
 	// the feed's per-game ice time is known to be approximate.
 	IceTime []Mismatch
+	// UncheckedSplits lists team parts we have saved games for that the
+	// feed's per-team breakdown leaves out (it sometimes lists fewer teams
+	// than a traded player played for). The season total still covers
+	// them, but how it splits across teams couldn't be checked. Listed
+	// apart; doesn't make the report fail.
+	UncheckedSplits []Mismatch
 }
 
 // OK reports whether every compared number matched (ice time aside).
@@ -122,6 +128,24 @@ func Verify(ctx context.Context, f TotalsFeed, s SeasonReader, seasonID int) (Ve
 		for _, bt := range ft.ByTeam {
 			ot := ours[key{ft.PlayerID, bt.TeamID}]
 			compareSkaterStats(func(stat string, a, b int) { compare(ft.PlayerID, bt.TeamID, name, stat, a, b) }, ot, bt.SkaterStats)
+		}
+	}
+	feedTeams := map[key]bool{}
+	for _, ft := range feedSkaters {
+		for _, bt := range ft.ByTeam {
+			feedTeams[key{ft.PlayerID, bt.TeamID}] = true
+		}
+	}
+	teamRows := map[int]int{}
+	for _, o := range ourSkaters {
+		if o.TeamID != 0 {
+			teamRows[o.PlayerID]++
+		}
+	}
+	for _, o := range ourSkaters {
+		if o.TeamID != 0 && teamRows[o.PlayerID] > 1 && seen[o.PlayerID] && !feedTeams[key{o.PlayerID, o.TeamID}] {
+			r.UncheckedSplits = append(r.UncheckedSplits,
+				Mismatch{o.PlayerID, o.Name, o.TeamID, "games played (team missing from feed breakdown)", o.GamesPlayed, 0})
 		}
 	}
 	for _, o := range ourSkaters {

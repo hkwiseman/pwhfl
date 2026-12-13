@@ -50,6 +50,10 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 					{TeamID: 1, SkaterStats: feed.SkaterStats{GamesPlayed: 11, Goals: 7}},
 				}},
 			{PlayerID: 50, FirstName: "Only", LastName: "InFeed", SkaterStats: feed.SkaterStats{GamesPlayed: 2}},
+			// Traded, but the feed's breakdown lists only one of her teams.
+			{PlayerID: 40, FirstName: "Sam", LastName: "Split", NumTeams: 2,
+				SkaterStats: feed.SkaterStats{GamesPlayed: 10},
+				ByTeam:      []feed.SkaterTeamTotals{{TeamID: 3, SkaterStats: feed.SkaterStats{GamesPlayed: 6}}}},
 		},
 		goalies: []feed.GoalieTotals{{PlayerID: 28, FirstName: "Ann-Renée", LastName: "Desbiens", GamesPlayed: 25, Wins: 19, Shutouts: 7}},
 	}
@@ -61,6 +65,9 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 			{PlayerID: 36, TeamID: 8, Name: "Jessie Eldridge", GamesPlayed: 19, Goals: 8},
 			{PlayerID: 36, TeamID: 1, Name: "Jessie Eldridge", GamesPlayed: 11, Goals: 6},
 			{PlayerID: 77, Name: "Only Ours", GamesPlayed: 1},
+			{PlayerID: 40, Name: "Sam Split", GamesPlayed: 10},
+			{PlayerID: 40, TeamID: 3, Name: "Sam Split", GamesPlayed: 6},
+			{PlayerID: 40, TeamID: 5, Name: "Sam Split", GamesPlayed: 4},
 		},
 		goalies: []store.GoalieSeason{{PlayerID: 28, Name: "Ann-Renée Desbiens", GamesPlayed: 25, Wins: 18, Shutouts: 7}},
 	}
@@ -84,6 +91,11 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 	// Ice time is reported apart, and doesn't make the report fail.
 	eq(t, "ice time differences", len(r.IceTime), 1)
 	eq(t, "ice time", r.IceTime[0].String(), "player 23 Kelly Pannek: ice time (s) ours 33900, feed 33917")
+	// A team part the feed's breakdown leaves out is listed apart, not
+	// counted as a mismatch.
+	eq(t, "unchecked splits", len(r.UncheckedSplits), 1)
+	eq(t, "unchecked split", r.UncheckedSplits[0].String(),
+		"player 40 Sam Split (team 5 only): games played (team missing from feed breakdown) ours 4, feed 0")
 	eq(t, "ok", r.OK(), false)
 }
 
