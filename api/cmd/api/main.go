@@ -289,7 +289,7 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           server.NewRouter(server.Deps{DB: pool, Rosters: store.New(pool), Logger: logger}),
+		Handler:           server.NewRouter(server.Deps{DB: pool, Rosters: store.New(pool), Schedule: store.New(pool), Logger: logger}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

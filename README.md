@@ -263,9 +263,18 @@ The API serves what was imported:
 | ------------------------------- | -------------------------------------------- |
 | `GET /api/teams`                | the season's teams, by name                  |
 | `GET /api/teams/{code}/roster`  | one team's players (by jersey) and staff     |
+| `GET /api/schedule`             | every game, by start time (`?team=MTL` for one team) |
+| `GET /api/standings`            | the league table, plus each conference's     |
 
-Both take an optional `?season=11` and default to the newest imported
-season. The web app shows them at `/rosters` and `/rosters/MTL`.
+All take an optional `?season=11` and default to the newest imported
+season. The web app shows rosters at `/rosters` and `/rosters/MTL`.
+
+Standings are worked out from the schedule's final scores in
+`api/internal/standings`: 3 points for a regulation win, 2 for an overtime
+or shootout win, 1 for an overtime or shootout loss, then the league's
+tiebreakers (fewer games played, regulation wins, regulation plus overtime
+wins, total wins, head to head, goal difference, goals for). A conference
+table counts every game, including games against the other conference.
 
 Tests that need a database get their own throwaway schema from
 `api/internal/dbtest`, so they can run side by side.
