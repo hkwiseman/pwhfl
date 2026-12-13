@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"testing"
@@ -47,7 +48,12 @@ func TestMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading goose version table: %v", err)
 	}
-	if version != 1 {
-		t.Errorf("schema version = %d, want 1", version)
+	// The newest migration is the one with the most files before it.
+	files, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != int64(len(files)) {
+		t.Errorf("schema version = %d, want %d (one per migration file)", version, len(files))
 	}
 }

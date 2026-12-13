@@ -3,11 +3,16 @@
 // It reads its settings from the environment (see internal/config), connects
 // to Postgres, applies any pending migrations, and serves HTTP until it receives SIGINT or SIGTERM, at which
 // point it stops accepting requests and lets in-flight ones finish.
+//
+// Run with a command name to do a one-off job instead of serving:
+//
+//	api import-rosters -season 11   # load teams, players and coaches from the feed
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,41 +21,96 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/hkwiseman/pwhfl/api/internal/config"
 	"github.com/hkwiseman/pwhfl/api/internal/db"
+	"github.com/hkwiseman/pwhfl/api/internal/feed"
+	"github.com/hkwiseman/pwhfl/api/internal/importer"
 	"github.com/hkwiseman/pwhfl/api/internal/server"
+	"github.com/hkwiseman/pwhfl/api/internal/store"
 	"github.com/hkwiseman/pwhfl/api/migrations"
 )
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(logger); err != nil {
+
+	// Cancel ctx when Docker (SIGTERM) or Ctrl-C (SIGINT) asks us to stop.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
+	var err error
+	switch {
+	case len(os.Args) < 2:
+		err = serve(ctx, logger)
+	case os.Args[1] == "import-rosters":
+		err = importRosters(ctx, logger, os.Args[2:])
+	default:
+		err = fmt.Errorf("unknown command %q (try: import-rosters)", os.Args[1])
+	}
+	stop()
+	if err != nil {
 		logger.Error("api stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
+// connect loads config, opens the Postgres pool and applies any pending
+// migrations. The caller closes the pool.
+func connect(ctx context.Context, logger *slog.Logger) (config.Config, *pgxpool.Pool, error) {
 	cfg, err := config.FromEnv()
 	if err != nil {
-		return fmt.Errorf("loading config: %w", err)
+		return cfg, nil, fmt.Errorf("loading config: %w", err)
+	}
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return cfg, nil, err
+	}
+	// Bring the schema up to date first. If this fails the API exits, and
+	// Docker restarts it once Postgres is ready.
+	if err := db.Migrate(ctx, pool, migrations.FS, logger); err != nil {
+		pool.Close()
+		return cfg, nil, err
+	}
+	return cfg, pool, nil
+}
+
+// importRosters loads one season's teams, players and coaches from the
+// feed. Safe to re-run: it updates rows in place.
+func importRosters(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("import-rosters", flag.ContinueOnError)
+	season := flags.Int("season", 0, "feed season ID, for example 11 for the 2026-27 regular season")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *season <= 0 || flags.NArg() > 0 {
+		return errors.New("usage: api import-rosters -season ID")
 	}
 
-	// Cancel ctx when Docker (SIGTERM) or Ctrl-C (SIGINT) asks us to stop.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	cfg, pool, err := connect(ctx, logger)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	// Bring the schema up to date before serving. If this fails the API
-	// exits, and Docker restarts it once Postgres is ready.
-	if err := db.Migrate(ctx, pool, migrations.FS, logger); err != nil {
+	client, err := feed.New(feed.Config{BaseURL: cfg.FeedURL, Key: cfg.FeedKey, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to import: %w", err)
+	}
+	sum, err := importer.Rosters(ctx, client, store.New(pool), *season, logger)
+	if err != nil {
+		return fmt.Errorf("importing season %d rosters: %w", *season, err)
+	}
+	logger.Info("imported rosters", "season", *season, "teams", sum.Teams, "players", sum.Players, "staff_jobs", sum.Staff)
+	return nil
+}
+
+// serve runs the HTTP API until ctx is cancelled.
+func serve(ctx context.Context, logger *slog.Logger) error {
+	cfg, pool, err := connect(ctx, logger)
+	if err != nil {
 		return err
 	}
+	defer pool.Close()
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
