@@ -23,6 +23,9 @@ func TestParseHeight(t *testing.T) {
 		{"", 0, false},
 		{"0", 0, false},
 		{`5'12"`, 0, false},
+		{`7'0"`, 84, true},
+		{`7'1"`, 0, false}, // above the database's 84-inch limit
+		{`4'0"`, 48, true},
 		{`5-8`, 0, false},
 		{`170 cm`, 0, false},
 		{`5'7"x`, 0, false},
