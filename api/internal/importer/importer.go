@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package importer copies data from the PWHL feed into the database.
 //
 // It turns the feed package's types into the store package's rows, checks

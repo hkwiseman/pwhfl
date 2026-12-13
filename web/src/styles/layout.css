@@ -1,3 +1,6 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
 /*
  * Page shell: skip link, header, main column, footer and the phone tab bar.
  * Phones are under 48rem (768px); the header nav shows from 48rem up and the

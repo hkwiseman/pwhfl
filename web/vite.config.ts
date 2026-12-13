@@ -1,5 +1,9 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { bundleNotice } from './build/bundleNotice.ts'
 
 // In development the browser talks only to Vite, and Vite forwards /api
 // requests to the Go server. That keeps the frontend code using relative
@@ -8,7 +12,7 @@ import react from '@vitejs/plugin-react'
 const apiTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:8080'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), bundleNotice()],
   server: {
     // Only reachable from this machine by default. The container passes
     // --host so Docker can publish the port (still bound to 127.0.0.1 in

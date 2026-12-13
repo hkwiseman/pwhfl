@@ -1,3 +1,6 @@
+# Copyright 2026 Harrison Kyle Wiseman
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 """Build the trimmed, renamed web fonts in this folder from the Lato sources.
 
 Usage (fontTools 4.55, brotli 1.1):

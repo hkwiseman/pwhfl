@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { useEffect, useState } from 'react'
 import { fetchHealth, type HealthResult } from '../api/health'
 import { Card } from '../ui/Card'
