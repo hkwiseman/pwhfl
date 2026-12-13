@@ -56,6 +56,11 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 				ByTeam:      []feed.SkaterTeamTotals{{TeamID: 3, SkaterStats: feed.SkaterStats{GamesPlayed: 6}}}},
 			// Traded, no breakdown, and all our games are under one team.
 			{PlayerID: 41, FirstName: "One", LastName: "Team", NumTeams: 2, SkaterStats: feed.SkaterStats{GamesPlayed: 3}},
+			// Listed with two teams, but the one breakdown row covers every
+			// game, so the split is fully checked (Samantha Isbell, 2025-26).
+			{PlayerID: 42, FirstName: "Full", LastName: "Breakdown", NumTeams: 2,
+				SkaterStats: feed.SkaterStats{GamesPlayed: 5},
+				ByTeam:      []feed.SkaterTeamTotals{{TeamID: 4, SkaterStats: feed.SkaterStats{GamesPlayed: 5}}}},
 		},
 		goalies: []feed.GoalieTotals{{PlayerID: 28, FirstName: "Ann-Renée", LastName: "Desbiens", GamesPlayed: 25, Wins: 19, Shutouts: 7}},
 	}
@@ -72,6 +77,8 @@ func TestVerifyReportsEveryDifference(t *testing.T) {
 			{PlayerID: 40, TeamID: 5, Name: "Sam Split", GamesPlayed: 4},
 			{PlayerID: 41, Name: "One Team", GamesPlayed: 3},
 			{PlayerID: 41, TeamID: 2, Name: "One Team", GamesPlayed: 3},
+			{PlayerID: 42, Name: "Full Breakdown", GamesPlayed: 5},
+			{PlayerID: 42, TeamID: 4, Name: "Full Breakdown", GamesPlayed: 5},
 		},
 		goalies: []store.GoalieSeason{{PlayerID: 28, Name: "Ann-Renée Desbiens", GamesPlayed: 25, Wins: 18, Shutouts: 7}},
 	}
