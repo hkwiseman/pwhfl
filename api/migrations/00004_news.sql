@@ -19,8 +19,9 @@ CREATE TABLE news_sources (
     -- Show the feed's own excerpt (cut short) under the headline.
     teasers_allowed  boolean NOT NULL DEFAULT false,
     enabled          boolean NOT NULL DEFAULT false,
-    -- Who agreed, when, and where the email is kept. Required to enable.
-    permission_note  text CHECK (permission_note <> ''),
+    -- Who agreed, when, and where the email is kept. Required to enable;
+    -- blank or whitespace-only notes are refused.
+    permission_note  text CHECK (permission_note ~ '\S'),
     -- Conditional-request headers from the last successful fetch.
     etag             text,
     last_modified    text,
@@ -42,6 +43,8 @@ CREATE TABLE news_items (
     -- Plain text, already cut to length. NULL when the source doesn't allow
     -- teasers or the feed has none.
     teaser        text CHECK (length(teaser) <= 200),
+    -- 'article' is a link to a written story. 'highlight', 'press' (press
+    -- conference) and 'video' are all YouTube videos and need a video_id.
     kind          text NOT NULL CHECK (kind IN ('article', 'highlight', 'press', 'video')),
     published_at  timestamptz NOT NULL,
     -- YouTube video ID, for the embedded player.

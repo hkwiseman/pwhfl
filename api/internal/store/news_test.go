@@ -54,6 +54,9 @@ func TestEnableNeedsPermission(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE news_sources SET enabled = true WHERE slug = 'pwhl'`); err == nil {
 		t.Fatal("database enabled a source with no permission note")
 	}
+	if _, err := pool.Exec(ctx, `UPDATE news_sources SET enabled = true, permission_note = E' \t\n' WHERE slug = 'pwhl'`); err == nil {
+		t.Fatal("database enabled a source with a whitespace-only permission note")
+	}
 	if err := st.EnableNewsSource(ctx, "nope", "x"); !errors.Is(err, store.ErrNoSource) {
 		t.Fatalf("unknown slug: err = %v, want ErrNoSource", err)
 	}
