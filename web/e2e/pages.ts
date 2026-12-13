@@ -65,6 +65,22 @@ export const PAGES: PageCase[] = [
     viewportOnly: true,
   },
   {
+    name: 'skater leaders',
+    path: '/leaders',
+    ready: async (page) => {
+      await heading(page, 'Fantasy leaders')
+      await expect(page.getByRole('button', { name: 'Marie-Philip Poulin' })).toBeVisible()
+    },
+  },
+  {
+    name: 'goalie leaders',
+    path: '/leaders/goalies',
+    ready: async (page) => {
+      await heading(page, 'Fantasy leaders')
+      await expect(page.getByRole('button', { name: 'Ann-Renée Desbiens' })).toBeVisible()
+    },
+  },
+  {
     name: 'style guide',
     path: '/style-guide',
     ready: (page) => heading(page, /style guide/i),

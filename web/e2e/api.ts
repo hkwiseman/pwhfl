@@ -65,6 +65,38 @@ const ROSTER = {
   ],
 }
 
+// Leaders sample. Counts are made up; fantasy points are worked out from
+// them with the standard scoring (api/internal/scoring), so the page shows
+// numbers that add up. Rounded to hundredths like the API.
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+const skater = (id: number, firstName: string, lastName: string, position: string, teams: string[], c: Record<string, number>) => {
+  const defender = position === 'D' || position === 'LD' || position === 'RD'
+  const fp = round2(
+    8 * c.g + 6 * c.a + (defender ? 1.5 : 1) * c.sog + c.blk + 0.2 * c.hit + 0.2 * c.fow - 0.5 * c.pim + c.ppp + c.shp + 4 * c.hatTricks,
+  )
+  return { id, firstName, lastName, position, teams, ...c, fp, fpPerGame: round2(fp / c.gp) }
+}
+
+const goalie = (id: number, firstName: string, lastName: string, teams: string[], c: Record<string, number>) => {
+  const fp = round2(6 * c.w + 2 * c.otl + 0.3 * c.sv - 2 * c.ga + 4 * c.so + 8 * c.g + 6 * c.a - 0.5 * c.pim)
+  return { id, firstName, lastName, teams, ...c, fp, fpPerGame: round2(fp / c.gp) }
+}
+
+const LEADERS = {
+  season: 8,
+  skaters: [
+    skater(31, 'Marie-Philip', 'Poulin', 'F', ['MTL'], { gp: 30, g: 15, a: 13, ppp: 8, shp: 1, sog: 110, blk: 12, hit: 20, fow: 300, pim: 10, hatTricks: 1 }),
+    skater(32, 'Laura', 'Stacey', 'F', ['MTL'], { gp: 30, g: 12, a: 10, ppp: 5, shp: 0, sog: 90, blk: 15, hit: 30, fow: 10, pim: 8, hatTricks: 0 }),
+    skater(34, 'Erin', 'Ambrose', 'D', ['MTL'], { gp: 28, g: 4, a: 16, ppp: 7, shp: 0, sog: 70, blk: 40, hit: 25, fow: 0, pim: 14, hatTricks: 0 }),
+    skater(40, 'Sample', 'Traded', 'D', ['TOR', 'MIN'], { gp: 29, g: 3, a: 9, ppp: 2, shp: 0, sog: 50, blk: 35, hit: 40, fow: 0, pim: 6, hatTricks: 0 }),
+  ],
+  goalies: [
+    goalie(28, 'Ann-Renée', 'Desbiens', ['MTL'], { gp: 25, gs: 25, w: 17, l: 5, otl: 3, so: 5, sv: 620, ga: 45, g: 0, a: 1, pim: 0 }),
+    goalie(29, 'Sample', 'Backup', ['MTL'], { gp: 6, gs: 5, w: 2, l: 2, otl: 1, so: 0, sv: 130, ga: 14, g: 0, a: 0, pim: 2 }),
+  ],
+}
+
 /** Answers every /api request on `page` from the data above. */
 export async function mockApi(page: Page): Promise<void> {
   await page.route('**/api/**', (route) => {
@@ -72,6 +104,7 @@ export async function mockApi(page: Page): Promise<void> {
     if (path === '/api/health') return route.fulfill({ json: { status: 'ok', database: 'ok' } })
     if (path === '/api/teams') return route.fulfill({ json: { season: SEASON, teams: TEAMS } })
     if (path === `/api/teams/${ROSTER.team.code}/roster`) return route.fulfill({ json: ROSTER })
+    if (path === '/api/leaders') return route.fulfill({ json: LEADERS })
     // Anything else is a test bug: a page asked for data we don't provide.
     return route.fulfill({ status: 404, json: { error: `no fixture for ${path}` } })
   })
