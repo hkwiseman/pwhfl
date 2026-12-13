@@ -42,6 +42,9 @@
   /* ---- Color: brand highlight on the bar ("Fantasy", active tab, sign-in) ---- */
   --color-brand-highlight: #7dd8ff;
   --color-on-brand-highlight: #0e1130;
+  /* Header logo: the ice crystal (frost) and the snow on "Fantasy". */
+  --color-brand-frost: #eafaff;
+  --color-brand-snow: #ffffff;
 
   /* ---- Color: meaning. Always paired with a sign or label, never alone. ---- */
   --color-gain: light-dark(#1d6b33, #6fdc8c);
