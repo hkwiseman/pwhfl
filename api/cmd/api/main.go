@@ -198,13 +198,17 @@ func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		logger.Info("ice time differs", "player_id", m.PlayerID, "name", m.Name,
 			"ours_s", m.Ours, "feed_s", m.Feed, "diff_s", m.Ours-m.Feed)
 	}
+	for _, m := range r.Shootout {
+		logger.Info("shootout stat differs", "player_id", m.PlayerID, "name", m.Name,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
 	for _, m := range r.UncheckedSplits {
 		logger.Info("team split not checked", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
 			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
 	}
 	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
 		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),
-		"ice_time_differences", len(r.IceTime), "unchecked_team_splits", len(r.UncheckedSplits))
+		"ice_time_differences", len(r.IceTime), "shootout_differences", len(r.Shootout), "unchecked_team_splits", len(r.UncheckedSplits))
 	if !r.OK() {
 		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
