@@ -195,7 +195,7 @@ func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error 
 	}
 	for _, m := range r.UncheckedSplits {
 		logger.Info("team split not checked", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
-			"games_ours", m.Ours)
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
 	}
 	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
 		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),

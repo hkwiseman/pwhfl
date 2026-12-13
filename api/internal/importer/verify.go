@@ -142,6 +142,14 @@ func Verify(ctx context.Context, f TotalsFeed, s SeasonReader, seasonID int) (Ve
 			teamRows[o.PlayerID]++
 		}
 	}
+	for _, ft := range feedSkaters {
+		// The feed says she played for more teams than our saved games
+		// show, and its breakdown didn't name the one we're missing.
+		if ft.NumTeams > 1 && teamRows[ft.PlayerID] < ft.NumTeams && len(ft.ByTeam) < ft.NumTeams {
+			r.UncheckedSplits = append(r.UncheckedSplits,
+				Mismatch{ft.PlayerID, ft.FirstName + " " + ft.LastName, 0, "teams played for", teamRows[ft.PlayerID], ft.NumTeams})
+		}
+	}
 	for _, o := range ourSkaters {
 		if o.TeamID != 0 && teamRows[o.PlayerID] > 1 && seen[o.PlayerID] && !feedTeams[key{o.PlayerID, o.TeamID}] {
 			r.UncheckedSplits = append(r.UncheckedSplits,
