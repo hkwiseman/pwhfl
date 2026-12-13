@@ -18,6 +18,10 @@ import { PAGES } from './pages'
 // mid-season, in the league's eastern time zone (set in the config).
 const FROZEN_NOW = new Date('2026-01-15T17:00:00Z')
 
+// The header logo animates on load. With Reduce Motion it shows its
+// finished state straight away, which is what we want to compare.
+test.use({ reducedMotion: 'reduce' })
+
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(FROZEN_NOW)
   await mockApi(page)
