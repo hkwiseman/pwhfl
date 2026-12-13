@@ -1,0 +1,150 @@
+# Copyright 2026 Harrison Kyle Wiseman
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#
+# Ory Kratos settings shared by local development and production.
+#
+# Anything secret or site-specific is NOT here. Kratos reads it from
+# environment variables, where a key path becomes upper case joined by
+# underscores (serve.public.base_url -> SERVE_PUBLIC_BASE_URL). compose.yaml
+# sets local values; production sets its own. See kratos/README.md.
+
+version: v26.2.0
+
+dsn: memory # replaced by the DSN environment variable
+
+serve:
+  public:
+    # The browser reaches Kratos through the site's own origin under /auth/
+    # (Vite in dev, Caddy in production), so cookies are first-party and no
+    # CORS is needed. Overridden by SERVE_PUBLIC_BASE_URL.
+    base_url: http://localhost:5173/auth/
+    cors:
+      enabled: false
+  admin:
+    # Never published or proxied. Only reachable inside the Compose network.
+    base_url: http://kratos:4434/
+
+selfservice:
+  # Our React app's address. Overridden by SELFSERVICE_DEFAULT_BROWSER_RETURN_URL.
+  default_browser_return_url: http://localhost:5173/
+  allowed_return_urls:
+    - http://localhost:5173
+
+  methods:
+    password:
+      enabled: true
+      config:
+        # Rejects passwords found in known breaches (Have I Been Pwned,
+        # k-anonymity range lookups: only 5 characters of a SHA-1 hash are sent).
+        haveibeenpwned_enabled: true
+        # If the lookup service is unreachable, still allow sign-up rather
+        # than locking everyone out. Kratos's own length and similarity
+        # checks still apply.
+        ignore_network_errors: true
+        min_password_length: 10
+        identifier_similarity_check_enabled: true
+    # Optional second factor: an authenticator app, plus one-time backup codes.
+    totp:
+      enabled: true
+      config:
+        issuer: PWHL Fantasy
+    lookup_secret:
+      enabled: true
+    # Email codes, used for verification and password reset only (not as a
+    # passwordless sign-in method).
+    code:
+      enabled: true
+      passwordless_enabled: false
+    # Google sign-in. Off until real keys exist: production turns it on with
+    # SELFSERVICE_METHODS_OIDC_ENABLED=true and
+    # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS (see kratos/README.md).
+    oidc:
+      enabled: false
+    link:
+      enabled: false
+    profile:
+      enabled: true
+
+  flows:
+    error:
+      ui_url: http://localhost:5173/auth-error
+    login:
+      ui_url: http://localhost:5173/sign-in
+      lifespan: 10m
+    registration:
+      ui_url: http://localhost:5173/sign-up
+      lifespan: 10m
+      # One form with email and password together. Without this, Kratos asks
+      # for the email first and the password on a second screen.
+      style: unified
+      after:
+        password:
+          hooks:
+            # Sign people in right after they create an account.
+            - hook: session
+            # Send the verification code email straight away.
+            - hook: show_verification_ui
+        oidc:
+          hooks:
+            - hook: session
+    logout:
+      after:
+        default_browser_return_url: http://localhost:5173/
+    verification:
+      enabled: true
+      use: code
+      ui_url: http://localhost:5173/verify
+      lifespan: 1h
+    recovery:
+      enabled: true
+      use: code
+      ui_url: http://localhost:5173/reset-password
+      lifespan: 1h
+      # Don't reveal whether an email address has an account.
+      notify_unknown_recipients: false
+    settings:
+      ui_url: http://localhost:5173/account
+      # Changing the password or 2FA needs a sign-in within the last 15 minutes.
+      privileged_session_max_age: 15m
+      required_aal: highest_available
+
+session:
+  lifespan: 720h # 30 days
+  cookie:
+    name: pwhfl_session
+    same_site: Lax
+    persistent: true
+  whoami:
+    # People who turned on 2FA must use it; others aren't asked.
+    required_aal: highest_available
+
+# Cookie and cipher secrets come from SECRETS_COOKIE, SECRETS_CIPHER and
+# SECRETS_PAGINATION. pagination must always be set (CVE-2026-33503).
+
+ciphers:
+  algorithm: xchacha20-poly1305
+
+hashers:
+  algorithm: bcrypt
+  bcrypt:
+    cost: 12
+
+identity:
+  default_schema_id: person
+  schemas:
+    - id: person
+      url: file:///etc/config/kratos/identity.schema.json
+
+courier:
+  # Replaced by COURIER_SMTP_CONNECTION_URI: the local mail catcher in dev,
+  # Resend in production.
+  smtp:
+    connection_uri: smtp://mailpit:1025/?disable_starttls=true
+    from_address: no-reply@example.com
+    from_name: PWHL Fantasy
+
+log:
+  level: info
+  format: json
+  # Never log secrets or personal data such as email addresses.
+  leak_sensitive_values: false

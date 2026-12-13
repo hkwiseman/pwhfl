@@ -124,6 +124,26 @@ jobs:
       - name: Scan lockfiles
         run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1 scan source --recursive .
 
+  kratos:
+    name: Sign-in service (Kratos)
+    # Starts Kratos from compose.yaml with its real config and checks sign-up,
+    # sign-in, the breached-password check, 2FA and email codes work
+    # (kratos/smoke_test.py). Kratos refuses to start if its config is invalid.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Kratos and the mail catcher
+        run: docker compose up --detach --wait kratos mailpit
+      - name: Smoke test
+        run: |
+          ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q "$1")"; }
+          python3 kratos/smoke_test.py "http://$(ip kratos):4433" "http://$(ip mailpit):8025"
+      - name: Kratos logs
+        if: failure()
+        run: docker compose logs kratos-db kratos-migrate kratos
+
   images:
     name: Docker images build
     runs-on: ubuntu-latest
