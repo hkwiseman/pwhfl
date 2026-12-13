@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { useState } from 'react'
 import { Card } from '../ui/Card'
 import { decimal, minutes, savePct, signed } from '../ui/format'

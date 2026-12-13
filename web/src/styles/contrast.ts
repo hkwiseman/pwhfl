@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 /**
  * WCAG 2.x contrast ratio between two opaque sRGB colors written as #rrggbb.
  * https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio

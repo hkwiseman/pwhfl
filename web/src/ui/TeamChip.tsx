@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import type { CSSProperties } from 'react'
 import { chipTextColor } from './teamColors'
 

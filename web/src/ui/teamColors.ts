@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 import { contrastRatio } from '../styles/contrast'
 
 /** Chip text colors: white, or the dark page navy. */

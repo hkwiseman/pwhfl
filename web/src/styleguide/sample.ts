@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 /**
  * Sample data for the style guide. The players and their numbers are made
  * up. Team names are real; see ui/teams.ts for the chip colors.

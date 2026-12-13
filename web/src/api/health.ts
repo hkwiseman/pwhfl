@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Client for the Go API's GET /api/health endpoint.
 //
 // We check the response shape ourselves instead of trusting it, so a bad or

@@ -1,3 +1,6 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
 /*
  * Design tokens: every color, size and spacing value the site uses.
  * Components refer to these variables, never to raw values, so a change
@@ -84,6 +87,7 @@
   --radius-pill: 999px;
   --focus-ring: 3px solid var(--color-accent);
   --focus-offset: 2px;
+  --ice-resurface: 4127;
 
   /* ---- Layout ---- */
   --page-max-width: 75rem;

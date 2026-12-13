@@ -95,6 +95,18 @@ jobs:
       - name: Build
         run: npm run build
 
+  license:
+    name: License headers
+    # Checks LICENSE is the unmodified PolyForm Noncommercial text with our
+    # Required Notice, and every source file has the copyright header.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check license and headers
+        run: scripts/check-license.sh
+
   osv:
     name: Dependency audit (OSV)
     # Checks go.sum and package-lock.json against the OSV database, which
