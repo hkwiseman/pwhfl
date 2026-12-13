@@ -24,6 +24,14 @@ export type PageCase = {
 
 const heading = (page: Page, name: string | RegExp) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
 
+async function teamRosterReady(page: Page) {
+  await heading(page, /Montréal Victoire/)
+  await expect(page.getByRole('table')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Coaches and staff' })).toBeVisible()
+  // The team switcher comes from a separate request, so wait for it too.
+  await expect(page.getByRole('navigation', { name: 'Teams', exact: true })).toBeVisible()
+}
+
 export const PAGES: PageCase[] = [
   {
     name: 'home',
@@ -44,16 +52,13 @@ export const PAGES: PageCase[] = [
   {
     name: 'team roster',
     path: '/rosters/MTL',
-    ready: async (page) => {
-      await heading(page, /Montréal Victoire/)
-      await expect(page.getByRole('table')).toBeVisible()
-      await expect(page.getByRole('region', { name: 'Coaches and staff' })).toBeVisible()
-    },
+    ready: (page) => teamRosterReady(page),
   },
   {
     name: 'player card',
     path: '/rosters/MTL',
     ready: async (page) => {
+      await teamRosterReady(page)
       await page.getByRole('button', { name: 'Marie-Philip Poulin' }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
     },
