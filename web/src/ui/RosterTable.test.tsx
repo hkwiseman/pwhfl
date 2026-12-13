@@ -19,8 +19,8 @@ describe('RosterTable', () => {
       <RosterTable
         caption="Roster"
         groups={[
-          { label: 'Forwards', players: [{ id: 'a', number: 7, name: 'Ava L', position: 'C', shoots: 'L', age: 26, heightIn: 68, fpg: '2.20' }] },
-          { label: 'Defense', players: [{ id: 'g', number: 4, name: 'Greta S', position: 'LD', shoots: 'L', age: 29, heightIn: 70, fpg: '1.62', tags: [{ code: 'C', meaning: 'Captain' }] }] },
+          { label: 'Forwards', players: [{ id: 'a', number: '7', name: 'Ava L', position: 'C', shoots: 'L', age: 26, heightIn: 68, fpg: '2.20' }] },
+          { label: 'Defense', players: [{ id: 'g', number: '4', name: 'Greta S', position: 'LD', shoots: 'L', age: 29, heightIn: 70, fpg: '1.62', tags: [{ code: 'C', meaning: 'Captain' }] }] },
         ]}
       />,
     )
@@ -35,9 +35,18 @@ describe('RosterTable', () => {
     expect(within(table).queryByRole('button')).toBeNull()
   })
 
+  it('marks a blank jersey as not listed, but keeps 0 and 00', () => {
+    const p = (id: string, number: string) => ({ id, number, name: `P ${id}`, position: 'C', shoots: 'L' as const, age: 26, heightIn: 68 })
+    render(<RosterTable caption="Roster" fantasy={false} groups={[{ label: 'Forwards', players: [p('a', ''), p('b', '0'), p('c', '00')] }]} />)
+    const heads = screen.getAllByRole('rowheader').filter((h) => h.textContent?.includes('P '))
+    expect(heads[0]).toHaveTextContent('not listed')
+    expect(heads[1]).toHaveTextContent(/^Number 0P b$/)
+    expect(heads[2]).toHaveTextContent(/^Number 00P c$/)
+  })
+
   it('opens the player card from a name when onSelect is given', () => {
     const onSelect = vi.fn()
-    const ava = { id: 'a', number: 7, name: 'Ava L', position: 'C', shoots: 'L' as const, age: 26, heightIn: 68, fpg: '2.20' }
+    const ava = { id: 'a', number: '7', name: 'Ava L', position: 'C', shoots: 'L' as const, age: 26, heightIn: 68, fpg: '2.20' }
     render(<RosterTable caption="Roster" groups={[{ label: 'Forwards', players: [ava] }]} onSelect={onSelect} />)
     const button = screen.getByRole('button', { name: 'Ava L' })
     expect(button).toHaveAttribute('aria-haspopup', 'dialog')
@@ -58,5 +67,23 @@ describe('TeamChip', () => {
     expect(chip.style.getPropertyValue('--chip-fill')).toBe('#fcd00b')
     expect(chip.style.getPropertyValue('--chip-stripe')).toBe('#1e6dd2')
     expect(chip.style.getPropertyValue('--chip-text')).toBe('#0e1130')
+  })
+})
+
+describe('RosterTable without fantasy points', () => {
+  it('drops the FP/G column and dashes missing details', () => {
+    render(
+      <RosterTable
+        caption="Roster"
+        fantasy={false}
+        groups={[{ label: 'Goalies', players: [{ id: 'z', number: '00', name: 'Zed Z', position: 'G', shoots: null, age: null, heightIn: null }] }]}
+      />,
+    )
+    const table = screen.getByRole('table', { name: 'Roster' })
+    expect(within(table).queryByTitle('Fantasy points per game')).toBeNull()
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
+    expect(within(table).getByRole('rowheader', { name: 'Goalies' })).toHaveAttribute('colspan', '5')
+    expect(within(table).getByRole('rowheader', { name: /Zed Z/ })).toHaveTextContent('00')
+    expect(within(table).getAllByText('not listed')).toHaveLength(3)
   })
 })
