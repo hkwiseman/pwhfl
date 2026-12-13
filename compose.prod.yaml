@@ -4,6 +4,8 @@
 #   docker compose -f compose.prod.yaml up -d --build
 #
 # Settings come from a .env file next to this one (see .env.prod.example).
+# Variables exported in your shell win over .env, so don't export these
+# settings on the server; deploy/deploy.sh ignores any that are exported.
 # Only Caddy publishes ports; the API and database are reachable only on
 # the stack's private Docker network.
 
