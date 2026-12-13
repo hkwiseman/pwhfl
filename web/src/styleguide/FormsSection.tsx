@@ -36,8 +36,12 @@ export function FormsSection() {
               label="League name"
               hint="Shown to everyone you invite."
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                setCreated(false)
+              }}
               error={nameError}
+              required
               autoComplete="off"
             />
             <SelectField label="Teams" defaultValue="8">
@@ -69,7 +73,7 @@ export function FormsSection() {
               <button type="submit" className="btn btn--primary">
                 Create league
               </button>
-              <button type="reset" className="btn btn--secondary" onClick={() => { setName(''); setSubmitted(false); setCreated(false) }}>
+              <button type="reset" className="btn btn--secondary" onClick={() => { setName(''); setScoring('average'); setSubmitted(false); setCreated(false) }}>
                 Cancel
               </button>
             </div>
