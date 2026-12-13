@@ -242,8 +242,9 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	st := store.New(pool)
 
-	deps := server.Deps{DB: pool, Rosters: store.New(pool), Logger: logger}
+	deps := server.Deps{DB: pool, Rosters: st, Leaders: st, Logger: logger}
 	if cfg.KratosURL == "" {
 		logger.Warn("KRATOS_PUBLIC_URL is not set; routes that need a signed-in person will answer 503")
 	} else {
