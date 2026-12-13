@@ -6,6 +6,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hkwiseman/pwhfl/api/internal/dbtest"
@@ -54,8 +55,18 @@ func TestEnableNeedsPermission(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE news_sources SET enabled = true WHERE slug = 'pwhl'`); err == nil {
 		t.Fatal("database enabled a source with no permission note")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE news_sources SET enabled = true, permission_note = E' \t\n' WHERE slug = 'pwhl'`); err == nil {
-		t.Fatal("database enabled a source with a whitespace-only permission note")
+	// Whitespace-only notes, including Unicode spaces that Postgres' \S
+	// misses under some collations. Go's TrimSpace must agree they're blank.
+	for _, note := range []string{" \t\n", "\u00a0", "\u3000\u2009", "\u202f\u0085\u2028"} {
+		if strings.TrimSpace(note) != "" {
+			t.Fatalf("%q: Go doesn't count it as blank; fix the test", note)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE news_sources SET enabled = true, permission_note = $1 WHERE slug = 'pwhl'`, note); err == nil {
+			t.Errorf("database enabled a source with the whitespace-only note %q", note)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE news_sources SET permission_note = $1 WHERE slug = 'pwhl'`, "\u00a0Jane Doe\u00a0"); err != nil {
+		t.Errorf("note with text between no-break spaces refused: %v", err)
 	}
 	if err := st.EnableNewsSource(ctx, "nope", "x"); !errors.Is(err, store.ErrNoSource) {
 		t.Fatalf("unknown slug: err = %v, want ErrNoSource", err)
