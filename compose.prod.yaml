@@ -7,7 +7,9 @@
 # Only Caddy publishes ports; the API and database are reachable only on
 # the stack's private Docker network.
 
-name: pwhfl
+# Its own project name, so production never shares containers or volumes
+# with the development stack (compose.yaml, project "pwhfl") on one machine.
+name: pwhfl-prod
 
 # Keep each container's logs to 5 files of 10 MB, so logs can't fill the disk.
 x-logging: &logging
