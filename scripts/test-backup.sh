@@ -30,11 +30,26 @@ ACME_EMAIL=backup-test@example.com
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ENV
 
+# Compose prefers shell variables over env files, so drop any exported
+# production settings; backup.sh and restore.sh run with this environment.
+unset SITE_ADDRESS ACME_EMAIL POSTGRES_PASSWORD PWHL_FEED_KEY
+
 compose() { docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" "$@"; }
 sql() { compose exec -T db psql -U pwhfl -AtX -v ON_ERROR_STOP=1 "$@"; }
 
+# Don't share the project with another run, or with one that didn't clean up.
+if [[ -n "$(compose ps -a -q)" ]]; then
+  echo "project $COMPOSE_PROJECT already has containers (another run, or a leftover)." >&2
+  echo "If no other run is going, remove them with (the values are placeholders, teardown doesn't use them):" >&2
+  echo "  SITE_ADDRESS=x ACME_EMAIL=x POSTGRES_PASSWORD=x docker compose -p $COMPOSE_PROJECT -f $COMPOSE_FILE down -v" >&2
+  rm -rf "$env_file" "$BACKUP_DIR"
+  exit 1
+fi
+
 cleanup() {
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  if ! compose down -v --remove-orphans >/dev/null 2>&1; then
+    echo "warning: could not remove the $COMPOSE_PROJECT containers and volumes" >&2
+  fi
   rm -rf "$env_file" "$BACKUP_DIR"
 }
 trap cleanup EXIT

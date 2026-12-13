@@ -21,7 +21,7 @@
 # Settings (environment variables, all optional):
 #   BACKUP_DIR        where backups go           (default /var/backups/pwhfl)
 #   BACKUP_KEEP_DAYS  days of backups to keep    (default 14)
-#   COMPOSE_PROJECT   Compose project name       (default pwhfl)
+#   COMPOSE_PROJECT   Compose project name       (default pwhfl-prod)
 #   COMPOSE_FILE      Compose file               (default compose.prod.yaml)
 set -euo pipefail
 
@@ -29,7 +29,7 @@ cd "$(dirname "$0")/.."
 
 backup_dir="${BACKUP_DIR:-/var/backups/pwhfl}"
 keep_days="${BACKUP_KEEP_DAYS:-14}"
-project="${COMPOSE_PROJECT:-pwhfl}"
+project="${COMPOSE_PROJECT:-pwhfl-prod}"
 compose_file="${COMPOSE_FILE:-compose.prod.yaml}"
 
 if ! [[ "$keep_days" =~ ^[1-9][0-9]*$ ]]; then

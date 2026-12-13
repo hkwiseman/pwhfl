@@ -18,7 +18,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-project="${COMPOSE_PROJECT:-pwhfl}"
+project="${COMPOSE_PROJECT:-pwhfl-prod}"
 compose_file="${COMPOSE_FILE:-compose.prod.yaml}"
 compose() { docker compose -p "$project" -f "$compose_file" "$@"; }
 

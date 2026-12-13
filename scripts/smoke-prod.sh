@@ -26,10 +26,26 @@ ACME_EMAIL=smoke-test@example.com
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ENV
 
-compose() { docker compose -p "$project" -f compose.prod.yaml --env-file "$env_file" "$@"; }
+# env -u: Compose prefers shell variables over --env-file, so make sure
+# settings exported in this shell (say, a real SITE_ADDRESS) can't leak in.
+compose() {
+  env -u SITE_ADDRESS -u ACME_EMAIL -u POSTGRES_PASSWORD -u PWHL_FEED_KEY \
+    docker compose -p "$project" -f compose.prod.yaml --env-file "$env_file" "$@"
+}
+
+# Don't share the project with another run, or with one that didn't clean up.
+if [[ -n "$(compose ps -a -q)" ]]; then
+  echo "project $project already has containers (another run, or a leftover)." >&2
+  echo "If no other run is going, remove them with (the values are placeholders, teardown doesn't use them):" >&2
+  echo "  SITE_ADDRESS=x ACME_EMAIL=x POSTGRES_PASSWORD=x docker compose -p $project -f compose.prod.yaml down -v" >&2
+  rm -f "$env_file" "$ca"
+  exit 1
+fi
 
 cleanup() {
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  if ! compose down -v --remove-orphans >/dev/null 2>&1; then
+    echo "warning: could not remove the $project containers and volumes" >&2
+  fi
   rm -f "$env_file" "$ca"
 }
 trap cleanup EXIT
@@ -87,13 +103,27 @@ asset_headers="$(get -D - -o /dev/null -H 'Accept-Encoding: gzip' "https://local
 if grep -qi '^cache-control: public, max-age=31536000, immutable' <<<"$asset_headers"; then pass "assets cached as immutable"; else fail "asset caching ($asset)"; fi
 if grep -qi '^content-encoding: gzip' <<<"$asset_headers"; then pass "assets compressed"; else fail "asset compression ($asset)"; fi
 
+# A missing asset is a 404 that isn't cached, not the app's HTML cached for
+# a year (which a browser holding an old page could otherwise ask for).
+missing_headers="$(get -D - -o /dev/null https://localhost/assets/no-such-file.js)"
+if grep -qi '^HTTP/2 404' <<<"$missing_headers" && ! grep -qi '^cache-control:.*immutable' <<<"$missing_headers"; then
+  pass "missing asset is an uncached 404"
+else
+  fail "missing asset: $(head -n 1 <<<"$missing_headers")"
+fi
+
 # 6. Unknown API paths reach the API (its 404), not the app's index page.
 code="$(get -o /dev/null -w '%{http_code}' https://localhost/api/does-not-exist)"
 if [[ "$code" == 404 ]]; then pass "unknown /api path is a 404"; else fail "unknown /api path returned $code"; fi
 
 # 7. Only Caddy publishes ports: nothing for the API or the database.
-published="$(compose ps --format '{{.Service}} {{.Publishers}}' | grep -v '^web ' | grep -c 'PublishedPort:[1-9]' || true)"
-if [[ "$published" == 0 ]]; then pass "only web publishes ports"; else fail "api or db publishes a port"; fi
+# compose ps prints one JSON object per container; every service must be
+# listed, so an empty or failed listing can't pass.
+inventory="$(compose ps --format json)"
+for svc in api db; do
+  ports="$(jq -r --arg s "$svc" 'select(.Service == $s) | [.Publishers[]? | select(.PublishedPort > 0) | .PublishedPort] | length' <<<"$inventory")"
+  if [[ "$ports" == 0 ]]; then pass "$svc publishes no ports"; else fail "$svc: published ports '${ports:-not listed}'"; fi
+done
 
 if [[ "$failed" != 0 ]]; then
   echo "Smoke test failed. Recent logs:"
