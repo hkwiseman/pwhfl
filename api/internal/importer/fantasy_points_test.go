@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"reflect"
 	"testing"
 
 	"github.com/hkwiseman/pwhfl/api/internal/dbtest"
@@ -49,13 +50,23 @@ func TestSavedGamesFantasyPoints(t *testing.T) {
 	}
 	eq(t, "latest season with games", latest, 8)
 
-	skLines, err := st.SkaterLines(ctx, 8)
+	// The handler reads both kinds of lines from one snapshot; they must
+	// be the same as the separate reads.
+	lines, err := st.SeasonLines(ctx, 8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	glLines, err := st.GoalieLines(ctx, 8)
+	skLines, glLines := lines.Skaters, lines.Goalies
+	skAlone, err := st.SkaterLines(ctx, 8)
 	if err != nil {
 		t.Fatal(err)
+	}
+	glAlone, err := st.GoalieLines(ctx, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(skLines, skAlone) || !reflect.DeepEqual(glLines, glAlone) {
+		t.Fatal("SeasonLines differs from SkaterLines and GoalieLines")
 	}
 	eq(t, "skater lines", len(skLines), 266)
 	eq(t, "goalie lines", len(glLines), 16)

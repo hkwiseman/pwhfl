@@ -32,9 +32,10 @@ func (emptyRosters) Roster(context.Context, int, string) (store.TeamRoster, erro
 // noGames has no saved games.
 type noGames struct{}
 
-func (noGames) LatestGameSeason(context.Context) (int, error)                { return 0, store.ErrNotFound }
-func (noGames) SkaterLines(context.Context, int) ([]store.SkaterLine, error) { return nil, nil }
-func (noGames) GoalieLines(context.Context, int) ([]store.GoalieLine, error) { return nil, nil }
+func (noGames) LatestGameSeason(context.Context) (int, error) { return 0, store.ErrNotFound }
+func (noGames) SeasonLines(context.Context, int) (store.SeasonLines, error) {
+	return store.SeasonLines{}, nil
+}
 
 func TestRoutes(t *testing.T) {
 	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Leaders: noGames{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
