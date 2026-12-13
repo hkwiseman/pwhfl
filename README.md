@@ -152,16 +152,22 @@ and coaches from the feed into Postgres:
 ```sh
 cp .env.example .env    # then put the feed key in .env
 docker compose up -d db
-docker compose run --rm api import-rosters -season 11
+docker compose run --build --rm api import-rosters -season 11
 ```
+
+`--build` makes sure the command runs your current code; an older image
+would just start the web server. A successful run ends with a log line
+like `"msg":"imported rosters","season":11,"teams":12,"players":296`.
 
 Season 11 is 2026-27. The import is safe to re-run. Players and coaches are
 matched by the feed's IDs, so a re-run updates rows instead of adding
 copies. A traded player's existing row moves to the new team. Players who
 left a roster are removed from that season's roster, but their player row
 stays for history. The whole season is saved in one transaction: if any
-team's roster fails to download or looks wrong (for example, it comes back
-empty), nothing changes.
+team's roster fails to download or looks wrong, nothing changes. "Looks
+wrong" includes a response that echoes a different season or team than we
+asked for, a team with no players or no staff, and fewer teams than the
+season already has. Two imports of the same season never interleave.
 
 | Table          | One row per                                      |
 | -------------- | ------------------------------------------------ |

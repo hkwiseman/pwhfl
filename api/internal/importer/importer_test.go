@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -59,10 +60,13 @@ func twoTeams() *fakeFeed {
 				},
 				Staff: []feed.Staff{{PersonID: 900, FirstName: "Kori", LastName: "Cheverie", Role: "Head Coach", TeamID: 3}},
 			},
-			6: {Players: []feed.Player{
-				player(61, "Renata", "Fast", feed.RightDefense, "14", 6),
-				player(62, "Emma", "Woods", feed.Center, "12", 6),
-			}},
+			6: {
+				Players: []feed.Player{
+					player(61, "Renata", "Fast", feed.RightDefense, "14", 6),
+					player(62, "Emma", "Woods", feed.Center, "12", 6),
+				},
+				Staff: []feed.Staff{{PersonID: 910, FirstName: "Troy", LastName: "Ryan", Role: "Head Coach", TeamID: 6}},
+			},
 		},
 	}
 }
@@ -72,8 +76,8 @@ func TestFetchRostersConvertsFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(season.Teams) != 2 || len(season.Players) != 5 || len(season.Staff) != 1 {
-		t.Fatalf("got %d teams, %d players, %d staff; want 2, 5, 1", len(season.Teams), len(season.Players), len(season.Staff))
+	if len(season.Teams) != 2 || len(season.Players) != 5 || len(season.Staff) != 2 {
+		t.Fatalf("got %d teams, %d players, %d staff; want 2, 5, 2", len(season.Teams), len(season.Players), len(season.Staff))
 	}
 	poulin, desbiens := season.Players[0], season.Players[1]
 	if poulin.Catches != nil {
@@ -93,6 +97,11 @@ func TestFetchRostersConvertsFields(t *testing.T) {
 func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 	cases := map[string]func(f *fakeFeed){
 		"empty roster": func(f *fakeFeed) { f.rosters[6] = feed.Roster{} },
+		"no staff": func(f *fakeFeed) {
+			r := f.rosters[6]
+			r.Staff = nil
+			f.rosters[6] = r
+		},
 		"player on two teams": func(f *fakeFeed) {
 			r := f.rosters[6]
 			r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
@@ -123,8 +132,8 @@ func TestFetchRostersSkipsRepeatedStaffJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(season.Staff) != 1 {
-		t.Errorf("staff jobs = %d, want 1", len(season.Staff))
+	if len(season.Staff) != 2 {
+		t.Errorf("staff jobs = %d, want 2", len(season.Staff))
 	}
 }
 
@@ -186,7 +195,7 @@ func TestImportTwiceChangesNothing(t *testing.T) {
 	if second := snapshot(t, pool); second != first {
 		t.Errorf("second import changed the data.\nfirst:\n%s\nsecond:\n%s", first, second)
 	}
-	for table, want := range map[string]int{"teams": 2, "season_teams": 2, "players": 5, "roster_spots": 5, "staff": 1, "team_staff": 1} {
+	for table, want := range map[string]int{"teams": 2, "season_teams": 2, "players": 5, "roster_spots": 5, "staff": 2, "team_staff": 2} {
 		if got := count(t, pool, table); got != want {
 			t.Errorf("%s rows = %d, want %d", table, got, want)
 		}
@@ -208,10 +217,13 @@ func TestImportMovesTradedPlayerAndDropsDepartures(t *testing.T) {
 	mtl.Players = mtl.Players[:2]
 	mtl.Staff = []feed.Staff{{PersonID: 901, FirstName: "New", LastName: "Coach", Role: "Head Coach", TeamID: 3}}
 	f.rosters[3] = mtl
-	f.rosters[6] = feed.Roster{Players: []feed.Player{
-		player(61, "Renata", "Fast", feed.RightDefense, "14", 6),
-		player(33, "Laura", "Stacey", feed.RightWing, "77", 6),
-	}}
+	f.rosters[6] = feed.Roster{
+		Players: []feed.Player{
+			player(61, "Renata", "Fast", feed.RightDefense, "14", 6),
+			player(33, "Laura", "Stacey", feed.RightWing, "77", 6),
+		},
+		Staff: f.rosters[6].Staff,
+	}
 	if _, err := Rosters(ctx, f, st, 11, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +281,7 @@ func TestImportLeavesOtherSeasonsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := twoTeams()
-	f.rosters[6] = feed.Roster{Players: []feed.Player{player(61, "Renata", "Fast", feed.RightDefense, "14", 6)}}
+	f.rosters[6] = feed.Roster{Players: []feed.Player{player(61, "Renata", "Fast", feed.RightDefense, "14", 6)}, Staff: f.rosters[6].Staff}
 	if _, err := Rosters(ctx, f, st, 11, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
@@ -309,5 +321,54 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	}
 	if first != "Marie-Philip" || height != 68 || shoots != "L" || birth != "1999-03-04" {
 		t.Errorf("after a blank import: %s, height %d, shoots %s, born %s; want Marie-Philip, 68, L, 1999-03-04", first, height, shoots, birth)
+	}
+}
+
+func TestImportRefusesToDropATeam(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	if _, err := Rosters(ctx, twoTeams(), st, 11, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, pool)
+	f := twoTeams()
+	f.teams = f.teams[:1] // a partial team list: Toronto is missing
+	_, err := Rosters(ctx, f, st, 11, quietLogger())
+	if !errors.Is(err, store.ErrFewerTeams) {
+		t.Fatalf("err = %v, want ErrFewerTeams", err)
+	}
+	if snapshot(t, pool) != before {
+		t.Error("a refused import changed the data")
+	}
+}
+
+// Two imports of the same season at once must not interleave: the result
+// is one of the two snapshots, never a mix.
+func TestConcurrentImportsDontMix(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	a, b := twoTeams(), twoTeams()
+	b.teams[0].ID, b.teams[0].Code = 30, "AAA"
+	b.teams[1].ID, b.teams[1].Code = 60, "BBB"
+	b.rosters = map[int]feed.Roster{30: a.rosters[3], 60: a.rosters[6]}
+	errs := make(chan error, 2)
+	for _, f := range []*fakeFeed{a, b} {
+		go func() {
+			_, err := Rosters(ctx, f, st, 11, quietLogger())
+			errs <- err
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil && !errors.Is(err, store.ErrFewerTeams) {
+			t.Error(err)
+		}
+	}
+	if got := count(t, pool, "season_teams"); got != 2 {
+		t.Errorf("season has %d teams, want 2 (one whole snapshot)", got)
+	}
+	if got := count(t, pool, "roster_spots"); got != 5 {
+		t.Errorf("season has %d roster spots, want 5", got)
 	}
 }

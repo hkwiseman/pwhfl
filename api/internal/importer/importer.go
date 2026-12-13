@@ -98,6 +98,11 @@ func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger
 			out.Players = append(out.Players, row)
 		}
 
+		// Every team lists a GM and a head coach. No staff at all looks
+		// like a partial response, and saving it would delete them.
+		if len(roster.Staff) == 0 {
+			return out, fmt.Errorf("the feed returned no staff for %s; nothing was saved", t.Code)
+		}
 		seenJob := map[string]bool{}
 		for _, s := range roster.Staff {
 			role := strings.TrimSpace(s.Role)
