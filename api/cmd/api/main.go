@@ -10,6 +10,7 @@
 // Run with a command name to do a one-off job instead of serving:
 //
 //	api import-rosters -season 11   # load teams, players and coaches from the feed
+//	api import-games -season 8      # load every final game's box score (rosters first)
 package main
 
 import (
@@ -47,8 +48,10 @@ func main() {
 		err = serve(ctx, logger)
 	case os.Args[1] == "import-rosters":
 		err = importRosters(ctx, logger, os.Args[2:])
+	case os.Args[1] == "import-games":
+		err = importGames(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -111,6 +114,38 @@ func importRosters(ctx context.Context, logger *slog.Logger, args []string) erro
 	}
 	logger.Info("imported rosters", "season", *season, "teams", sum.Teams, "players", sum.Players, "staff_jobs", sum.Staff,
 		"added", len(sum.Changes.Added), "dropped", len(sum.Changes.Dropped), "moved", len(sum.Changes.Moved))
+	return nil
+}
+
+// importGames loads every final game of one season, with each player's
+// line. The season's rosters must be imported first. Safe to re-run: a
+// game saved before is replaced.
+func importGames(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("import-games", flag.ContinueOnError)
+	season := flags.Int("season", 0, "feed season ID, for example 8 for the 2025-26 regular season")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *season <= 0 || flags.NArg() > 0 {
+		return errors.New("usage: api import-games -season ID")
+	}
+
+	cfg, pool, err := connect(ctx, logger)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	client, err := feed.New(feed.Config{BaseURL: cfg.FeedURL, Key: cfg.FeedKey, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to import: %w", err)
+	}
+	sum, err := importer.Games(ctx, client, store.New(pool), *season, logger)
+	logger.Info("games import", "season", *season, "scheduled", sum.Scheduled, "not_final", sum.NotFinal,
+		"saved", sum.Saved, "players_added", len(sum.AddedPlayers), "warnings", len(sum.Warnings))
+	if err != nil {
+		return fmt.Errorf("importing season %d games (%d saved before the error; re-running is safe): %w", *season, sum.Saved, err)
+	}
 	return nil
 }
 

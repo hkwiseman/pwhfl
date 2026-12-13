@@ -26,15 +26,28 @@ import (
 // collected so the test can fail on them.
 func savedFeed(t *testing.T) (*feed.Client, *warnings) {
 	t.Helper()
-	dir := filepath.Join("..", "feed", "testdata", "s11")
+	return savedSeasonFeed(t, "s11")
+}
+
+// savedSeasonFeed is savedFeed for any saved season folder ("s8", "s11").
+// It serves teams, rosters, the schedule, box scores and game center views.
+func savedSeasonFeed(t *testing.T, season string) (*feed.Client, *warnings) {
+	t.Helper()
+	dir := filepath.Join("..", "feed", "testdata", season)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		var name string
-		switch q.Get("view") {
-		case "teamsbyseason":
+		switch {
+		case q.Get("view") == "teamsbyseason":
 			name = "teams.json"
-		case "roster":
+		case q.Get("view") == "roster":
 			name = "roster_t" + q.Get("team_id") + ".json"
+		case q.Get("view") == "schedule":
+			name = "schedule.json"
+		case q.Get("feed") == "gc" && q.Get("tab") == "gamesummary":
+			name = "gamesummary_" + q.Get("game_id") + ".json"
+		case q.Get("feed") == "statviewfeed" && q.Get("view") == "gameSummary":
+			name = "gamecenter_" + q.Get("game_id") + ".json"
 		}
 		data, err := os.ReadFile(filepath.Join(dir, filepath.Base(name))) //nolint:gosec // G304: test reads its own fixtures
 		if name == "" || err != nil {
