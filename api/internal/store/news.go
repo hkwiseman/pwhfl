@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ErrNoSource is returned when no news source has the given slug.
@@ -95,6 +97,69 @@ func (st *Store) DisableNewsSource(ctx context.Context, slug string) error {
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("%w: %q", ErrNoSource, slug)
+	}
+	return nil
+}
+
+// NewsItem is a story or video to save. Teaser and VideoID may be empty.
+type NewsItem struct {
+	URL         string
+	Title       string
+	Teaser      string
+	Kind        string // "article", "highlight", "press" or "video"
+	PublishedAt time.Time
+	VideoID     string
+}
+
+// SaveNewsItems adds items from one source. An item whose link is already
+// saved keeps its row; its title and teaser are updated (publishers fix
+// typos) and its refreshed_at is reset. Returns how many were new.
+func (st *Store) SaveNewsItems(ctx context.Context, sourceID int, items []NewsItem) (added int, err error) {
+	tx, err := st.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, it := range items {
+		var inserted bool
+		err := tx.QueryRow(ctx, `
+			INSERT INTO news_items (source_id, url, title, teaser, kind, published_at, video_id)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, NULLIF($7, ''))
+			ON CONFLICT (url) DO UPDATE SET
+				title = EXCLUDED.title, teaser = EXCLUDED.teaser, refreshed_at = now()
+			WHERE news_items.source_id = EXCLUDED.source_id
+			RETURNING xmax = 0`,
+			sourceID, it.URL, it.Title, it.Teaser, it.Kind, it.PublishedAt, it.VideoID).Scan(&inserted)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // another source already has this link; keep the first
+		}
+		if err != nil {
+			return 0, fmt.Errorf("saving news item %s: %w", it.URL, err)
+		}
+		if inserted {
+			added++
+		}
+	}
+	return added, tx.Commit(ctx)
+}
+
+// RecordNewsFetch saves the outcome of reading a source. On success,
+// fetchErr is nil and etag and lastModified are kept for the next
+// conditional request; on failure they are left as they were.
+func (st *Store) RecordNewsFetch(ctx context.Context, sourceID int, etag, lastModified string, fetchErr error) error {
+	var err error
+	if fetchErr != nil {
+		_, err = st.pool.Exec(ctx,
+			`UPDATE news_sources SET last_fetched_at = now(), last_error = $2 WHERE id = $1`,
+			sourceID, fetchErr.Error())
+	} else {
+		_, err = st.pool.Exec(ctx, `
+			UPDATE news_sources SET last_fetched_at = now(), last_error = NULL,
+				etag = NULLIF($2, ''), last_modified = NULLIF($3, '')
+			WHERE id = $1`, sourceID, etag, lastModified)
+	}
+	if err != nil {
+		return fmt.Errorf("recording news fetch: %w", err)
 	}
 	return nil
 }

