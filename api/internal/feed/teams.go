@@ -62,5 +62,8 @@ func (c *Client) Teams(ctx context.Context, seasonID int) ([]Team, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkEcho("teamsbyseason", data, seasonID, 0); err != nil {
+		return nil, err
+	}
 	return parseTeams(c.audit, data)
 }

@@ -70,6 +70,10 @@ type SeasonRosters struct {
 // no players, which would wipe the season's rosters.
 var ErrEmptySeason = errors.New("store: refusing to save a season with no teams or players")
 
+// ErrFewerTeams is returned when an import lists fewer teams than the
+// season already has, which would delete whole rosters.
+var ErrFewerTeams = errors.New("store: refusing to drop teams from a season")
+
 // ReplaceSeasonRosters makes the database match s for s.SeasonID, in one
 // transaction: teams, players and staff are inserted or updated by ID (a
 // player detail the feed left blank never erases one we already have), and
@@ -81,6 +85,24 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 		return ErrEmptySeason
 	}
 	return pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
+		// One import per season at a time: a second run waits here until
+		// the first commits, so the saved season is always one whole
+		// snapshot, never a mix of two. The lock ends with the transaction.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.season_rosters'), $1)`, s.SeasonID); err != nil {
+			return fmt.Errorf("locking season %d: %w", s.SeasonID, err)
+		}
+
+		// Teams don't leave a league mid-season, so a shorter team list is
+		// almost certainly a partial feed response. Refuse it rather than
+		// delete a team's roster.
+		var had int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM season_teams WHERE season_id = $1`, s.SeasonID).Scan(&had); err != nil {
+			return fmt.Errorf("counting season %d teams: %w", s.SeasonID, err)
+		}
+		if len(s.Teams) < had {
+			return fmt.Errorf("%w: season %d has %d teams saved, the feed listed %d", ErrFewerTeams, s.SeasonID, had, len(s.Teams))
+		}
+
 		// Teams and the season's team list.
 		for _, t := range s.Teams {
 			if _, err := tx.Exec(ctx, `
@@ -116,6 +138,7 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) erro
 		for _, t := range s.Teams {
 			teamIDs = append(teamIDs, t.ID)
 		}
+		// Only reachable when a team was swapped for another (same count).
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM season_teams WHERE season_id = $1 AND NOT (team_id = ANY($2))`,
 			s.SeasonID, teamIDs); err != nil {
