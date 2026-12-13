@@ -16,6 +16,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -25,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -274,11 +276,16 @@ func backtestProjections(ctx context.Context, logger *slog.Logger, args []string
 	params := []projections.Params{projections.DefaultParams()}
 	if *grid {
 		params = nil
-		for _, k := range []float64{0, 10, 20, 30, 45, 60, 90} {
-			for _, ks := range []float64{0, 75, 150, 300, 600} {
-				p := projections.DefaultParams()
-				p.K, p.KShots, p.KGoalie = k, ks, k
-				params = append(params, p)
+		// Weights are most recent season first. 10,1,1 is close to "last
+		// season only" without dropping players whose history is older.
+		for _, w := range [][]float64{{3, 2, 1}, {5, 2, 1}, {1, 1, 1}, {10, 1, 1}} {
+			for _, k := range []float64{0, 10, 20, 30, 45, 60, 90} {
+				for _, ks := range []float64{0, 75, 150, 300, 600} {
+					p := projections.DefaultParams()
+					p.Weights = w
+					p.K, p.KShots, p.KGoalie = k, ks, k
+					params = append(params, p)
+				}
 			}
 		}
 	}
@@ -289,11 +296,40 @@ func backtestProjections(ctx context.Context, logger *slog.Logger, args []string
 			logger.Info("backtest", "group", string(g), "k", p.K, "k_shots", p.KShots, "weights", p.Weights,
 				"players", r.Players, "returning", r.Returning, "model_mae", round3(r.ModelMAE),
 				"last_season_mae", round3(r.LastSeasonMAE), "model_bias", round3(r.ModelBias),
+				"last_season_bias", round3(r.LastSeasonBias),
 				"history_older_only", r.ReturningOther, "rookies", r.Rookies,
 				"rookie_mae", round3(r.RookieMAE), "rookie_bias", round3(r.RookieBias))
 		}
+		if !*grid {
+			logMisses(logger, res.Rows, actual)
+		}
 	}
 	return nil
+}
+
+// logMisses prints the ten largest misses per group, to see what the
+// method gets wrong.
+func logMisses(logger *slog.Logger, rows []projections.BacktestRow, actual projections.Season) {
+	names := map[int]string{}
+	for _, x := range actual.Skaters {
+		names[x.ID] = x.FirstName + " " + x.LastName
+	}
+	for _, x := range actual.Goalies {
+		names[x.ID] = x.FirstName + " " + x.LastName
+	}
+	sorted := slices.Clone(rows)
+	slices.SortStableFunc(sorted, func(a, b projections.BacktestRow) int {
+		return cmp.Compare(math.Abs(b.Projected-b.Actual), math.Abs(a.Projected-a.Actual))
+	})
+	shown := map[projections.Group]int{}
+	for _, r := range sorted {
+		if shown[r.Group] == 10 {
+			continue
+		}
+		shown[r.Group]++
+		logger.Info("miss", "group", string(r.Group), "player_id", r.ID, "name", names[r.ID], "estimate", r.Estimate,
+			"projected", round3(r.Projected), "actual", round3(r.Actual), "diff", round3(r.Projected-r.Actual))
+	}
 }
 
 func round3(x float64) float64 { return math.Round(x*1000) / 1000 }

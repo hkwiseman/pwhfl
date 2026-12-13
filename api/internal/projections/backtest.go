@@ -20,6 +20,7 @@ type BacktestGroup struct {
 	ModelMAE       float64 // mean absolute error of the method
 	LastSeasonMAE  float64 // mean absolute error of the naive guess
 	ModelBias      float64 // mean of (projected - actual); positive means too high
+	LastSeasonBias float64 // mean of (last season - actual) for the naive guess
 	ReturningOther int     // returning players with history only in older seasons
 
 	// Players with no history at all, projected from the rookie average.
@@ -28,9 +29,19 @@ type BacktestGroup struct {
 	RookieBias float64
 }
 
-// BacktestResult holds one backtest, by group.
+// BacktestResult holds one backtest, by group, and every player checked.
 type BacktestResult struct {
 	Groups map[Group]*BacktestGroup
+	Rows   []BacktestRow // in projection order
+}
+
+// BacktestRow is one player's projection next to what she did.
+type BacktestRow struct {
+	ID        int
+	Group     Group
+	Estimate  bool    // projected from the rookie average
+	Projected float64 // FP/G
+	Actual    float64 // FP/G
 }
 
 // Backtest projects the actual season from history (the seasons before
@@ -74,6 +85,8 @@ func Backtest(s scoring.Settings, p Params, history []Season, actual Season, min
 		g := res.Groups[t.group]
 		g.Players++
 		diff := pr.PointsPerGame.Float64() - t.fpg
+		res.Rows = append(res.Rows, BacktestRow{ID: pr.ID, Group: t.group, Estimate: pr.Estimate,
+			Projected: pr.PointsPerGame.Float64(), Actual: t.fpg})
 		switch {
 		case pr.Estimate:
 			g.Rookies++
@@ -85,6 +98,7 @@ func Backtest(s scoring.Settings, p Params, history []Season, actual Season, min
 				g.ModelMAE += math.Abs(diff)
 				g.ModelBias += diff
 				g.LastSeasonMAE += math.Abs(lastFPG - t.fpg)
+				g.LastSeasonBias += lastFPG - t.fpg
 			} else {
 				g.ReturningOther++
 			}
@@ -96,6 +110,7 @@ func Backtest(s scoring.Settings, p Params, history []Season, actual Season, min
 			g.ModelMAE /= n
 			g.ModelBias /= n
 			g.LastSeasonMAE /= n
+			g.LastSeasonBias /= n
 		}
 		if g.Rookies > 0 {
 			n := float64(g.Rookies)

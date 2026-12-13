@@ -166,6 +166,20 @@ func TestBacktest(t *testing.T) {
 	}
 	// A in season 5: 32 + 6 + 20 = 58 FP / 10 = 5.8; in season 8: 16 + 18 + 20 = 54 / 10 = 5.4.
 	near(t, "naive error", f.LastSeasonMAE, 0.4)
+	near(t, "naive bias", f.LastSeasonBias, 0.4) // 5.8 - 5.4: too high
+	// One row per player checked, each with its own projection and truth.
+	if len(res.Rows) != 2 {
+		t.Fatalf("rows: %+v", res.Rows)
+	}
+	for _, r := range res.Rows {
+		if r.ID == 1 {
+			near(t, "A actual", r.Actual, 5.4)
+			near(t, "A error", math.Abs(r.Projected-r.Actual), f.ModelMAE)
+		}
+		if r.Estimate != (r.ID != 1) {
+			t.Errorf("row %+v: only B is an estimate", r)
+		}
+	}
 	if f.ModelMAE <= 0 || f.RookieMAE <= 0 {
 		t.Errorf("errors should be positive: %+v", f)
 	}
