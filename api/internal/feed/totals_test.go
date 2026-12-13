@@ -5,6 +5,8 @@ package feed
 
 import (
 	"bytes"
+	"context"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -169,5 +171,30 @@ func TestSkaterTotalsRejectsDuplicatePlayer(t *testing.T) {
 	_, err := parseSkaterTotals(a, data)
 	if err == nil || !strings.Contains(err.Error(), "player 36 listed twice") {
 		t.Fatalf("want duplicate error, got %v", err)
+	}
+}
+
+func TestTotalsClientChecksViewAndCount(t *testing.T) {
+	serve := func(name string) *Client {
+		return newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(fixtureBytes(t, name))
+		}, nil)
+	}
+	ctx := context.Background()
+
+	// The real fixture passes.
+	if s, err := serve("s8/topscorers.json").SkaterTotals(ctx, 8); err != nil || len(s) != 187 {
+		t.Fatalf("skaters: %d, %v", len(s), err)
+	}
+	// Goalies sent back for a skaters request.
+	if _, err := serve("s8/topgoalies.json").SkaterTotals(ctx, 8); err == nil || !strings.Contains(err.Error(), `view "topgoalies"`) {
+		t.Errorf("wrong view: got %v", err)
+	}
+	// An empty list.
+	empty := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"SiteKit":{"Parameters":{"season_id":8,"team_id":0,"type":"topgoalies"},"Statviewtype":[],"Copyright":{}}}`))
+	}, nil)
+	if _, err := empty.GoalieTotals(ctx, 8); err == nil || !strings.Contains(err.Error(), "no players") {
+		t.Errorf("empty list: got %v", err)
 	}
 }
