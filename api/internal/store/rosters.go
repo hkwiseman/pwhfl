@@ -1,3 +1,6 @@
+// Copyright 2026 Harrison Kyle Wiseman
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Package store reads and writes the app's Postgres tables. Queries are
 // plain SQL run through pgx; each exported function is one task.
 package store

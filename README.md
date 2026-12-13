@@ -265,8 +265,9 @@ doesn't start with it (after a `#!` line, if any). Run
 `scripts/check-license.sh` to check locally. Generated Go files ("Code
 generated ... DO NOT EDIT."), JSON test fixtures and the SQL migrations
 don't carry it. The production build also puts the Required Notice and the
-license URL in a one-line comment at the top of every JS and CSS file it
-emits.
+license URL in a one-line comment at the top of every bundled JS and CSS
+file. `web/public/theme-init.js`, which is copied as is, has the same
+notice in its own header.
 
 ### Third-party code
 
