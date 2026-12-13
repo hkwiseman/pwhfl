@@ -70,8 +70,12 @@ role, so the frontend code doesn't change.
 │   ├── internal/             Code only this module can import
 │   │   ├── config/           Reads settings from environment variables
 │   │   ├── db/               Postgres connection pool and migration runner
+│   │   ├── dbtest/           Gives each database test its own schema
+│   │   ├── feed/             Client for the PWHL stats feed
 │   │   ├── health/           GET /api/health handler
-│   │   └── server/           Maps URL paths to handlers (the router)
+│   │   ├── importer/         Copies feed data into the database
+│   │   ├── server/           Maps URL paths to handlers (the router)
+│   │   └── store/            SQL queries (pgx, no ORM)
 │   ├── migrations/           Numbered .sql schema files, built into the binary
 │   ├── Dockerfile            Builds a small, non-root production image
 │   └── .golangci.yml         Go lint settings
@@ -99,7 +103,7 @@ go test ./...                         # unit tests
 go vet ./...
 
 # Database tests need a Postgres to talk to. With `docker compose up db` running:
-TEST_DATABASE_URL='postgres://pwhfl:pwhfl@localhost:5432/pwhfl?sslmode=disable' go test ./internal/db/
+TEST_DATABASE_URL='postgres://pwhfl:pwhfl@localhost:5432/pwhfl?sslmode=disable' go test ./...
 
 # Web
 cd ../web
@@ -142,6 +146,69 @@ Tests never call the feed. They parse real responses saved in
 power-play flags) that were cross-checked against published game recaps.
 To refresh the saved responses, run `testdata/capture.sh` from a machine
 that can reach the feed. It explains its arguments at the top.
+
+## Importing teams and rosters
+
+The API program has a second command that loads a season's teams, players
+and coaches from the feed into Postgres:
+
+```sh
+cp .env.example .env    # then put the feed key in .env
+docker compose up -d db
+docker compose run --build --rm api import-rosters -season 11
+```
+
+`--build` makes sure the command runs your current code; an older image
+would just start the web server. A successful run ends with a log line
+like `"msg":"imported rosters","season":11,"teams":12,"players":296`.
+
+Season 11 is 2026-27. The import is safe to re-run. Players and coaches are
+matched by the feed's IDs, so a re-run updates rows instead of adding
+copies. A traded player's existing row moves to the new team. Players who
+left a roster are removed from that season's roster, but their player row
+stays for history. Other seasons' rosters are never touched, but a
+person's or team's details (name, height, city) are shared across seasons,
+so they show whatever the last import filled in; importing an old season
+after a new one can bring back an old spelling. The whole season is saved in one transaction: if any
+team's roster fails to download or looks wrong, nothing changes. "Looks
+wrong" includes a response that echoes a different season or team than we
+asked for, and a team with no players or no staff. Two imports of the same
+season never interleave, but if they overlap, the one that saves last wins
+even if it fetched first, so run one at a time.
+
+Each run logs who was added, dropped or moved (on a season's first import
+it just counts the new players). A feed response that is missing part of a
+roster looks the same as real cuts, so the import refuses big changes:
+
+- a team the season already has is missing,
+- a team would lose a staff role it had (a coach replaced in the same role
+  is fine), or
+- a team would lose more than 3 players, counting drops and trades away.
+
+It saves nothing, prints the changes and the reason, and exits with an
+error. If the changes are real (an expansion team folding, a big trade, a
+correction to a bad earlier import), run it again with the override:
+
+```sh
+docker compose run --build --rm api import-rosters -season 11 -allow-big-changes
+```
+
+| Table          | One row per                                      |
+| -------------- | ------------------------------------------------ |
+| `teams`        | team (code, name, city)                          |
+| `season_teams` | team in a season, with its conference            |
+| `players`      | person (name, shoots/catches, birthdate, height) |
+| `roster_spots` | player in a season: team, jersey, position       |
+| `staff`        | coach or manager                                 |
+| `team_staff`   | staff job on a team in a season                  |
+
+Database code lives in `api/internal/store` as plain SQL run through pgx.
+`api/internal/importer` sits between the feed and the store: it converts
+and checks the feed's data (for example, it parses heights written as
+`5'7"` or `5'7''` into inches).
+
+Tests that need a database get their own throwaway schema from
+`api/internal/dbtest`, so they can run side by side.
 
 ## CI
 

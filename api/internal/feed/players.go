@@ -194,6 +194,9 @@ func (c *Client) Roster(ctx context.Context, seasonID, teamID int) (Roster, erro
 	if err != nil {
 		return Roster{}, err
 	}
+	if err := checkEcho("roster", data, seasonID, teamID); err != nil {
+		return Roster{}, err
+	}
 	return parseRoster(c.audit, data)
 }
 
