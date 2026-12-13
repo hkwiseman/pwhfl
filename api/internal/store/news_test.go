@@ -18,14 +18,15 @@ func TestNewsSourcesStartDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{
-		"ice-garden": "https://www.theicegarden.com/rss/current.xml",
-		"pwhl":       "https://www.thepwhl.com/en/feed",
+	// The two launch feeds, in slug order.
+	want := []struct{ slug, feed string }{
+		{"ice-garden", "https://www.theicegarden.com/rss/current.xml"},
+		{"pwhl", "https://www.thepwhl.com/en/feed"},
 	}
 	if len(sources) != len(want) {
 		t.Fatalf("got %d sources, want %d: %+v", len(sources), len(want), sources)
 	}
-	for _, s := range sources {
+	for i, s := range sources {
 		if s.Enabled {
 			t.Errorf("%s is enabled; every source must start switched off", s.Slug)
 		}
@@ -35,8 +36,8 @@ func TestNewsSourcesStartDisabled(t *testing.T) {
 		if s.TeasersAllowed {
 			t.Errorf("%s allows teasers before anyone agreed", s.Slug)
 		}
-		if s.Kind != store.SourceRSS || s.FeedURL != want[s.Slug] {
-			t.Errorf("%s: kind %q feed %q, want rss %q", s.Slug, s.Kind, s.FeedURL, want[s.Slug])
+		if s.Slug != want[i].slug || s.Kind != store.SourceRSS || s.FeedURL != want[i].feed {
+			t.Errorf("source %d: %s kind %q feed %q, want %s rss %q", i, s.Slug, s.Kind, s.FeedURL, want[i].slug, want[i].feed)
 		}
 	}
 }
