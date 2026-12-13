@@ -22,9 +22,23 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // Screenshots are saved per project (desktop-light, phone-dark, ...).
+  // There is no OS in the name because they're only taken in the Linux
+  // Playwright container (see scripts/update-screenshots.sh).
+  snapshotPathTemplate: '{testDir}/screenshots/{projectName}/{arg}{ext}',
+  expect: {
+    toHaveScreenshot: {
+      // Freeze CSS animations and hide the text cursor.
+      animations: 'disabled',
+      caret: 'hide',
+    },
+  },
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'off',
+    // Fixed so dates and numbers format the same everywhere.
+    locale: 'en-US',
+    timezoneId: 'America/Toronto',
   },
   projects: [
     { name: 'desktop-light', use: { ...desktop, colorScheme: 'light' } },

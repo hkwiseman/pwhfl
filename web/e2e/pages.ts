@@ -15,6 +15,11 @@ export type PageCase = {
   name: string
   path: string
   ready: (page: Page) => Promise<void>
+  /**
+   * Screenshot just the window instead of the whole page. For states with
+   * a fixed overlay, like an open dialog, which covers the window only.
+   */
+  viewportOnly?: boolean
 }
 
 const heading = (page: Page, name: string | RegExp) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
@@ -52,6 +57,7 @@ export const PAGES: PageCase[] = [
       await page.getByRole('button', { name: 'Marie-Philip Poulin' }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
     },
+    viewportOnly: true,
   },
   {
     name: 'style guide',
