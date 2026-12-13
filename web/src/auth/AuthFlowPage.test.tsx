@@ -78,7 +78,7 @@ describe('SignInPage', () => {
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'ann@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-one-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('credentials are invalid')
+    expect(await screen.findByRole('alert')).toHaveTextContent("email and password don't match")
 
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right-one-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))

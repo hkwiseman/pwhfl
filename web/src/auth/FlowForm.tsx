@@ -40,8 +40,18 @@ function inputProps(node: UiNode) {
   return { type: node.inputType, autoComplete: node.autocomplete }
 }
 
-function errorsOf(messages: UiText[]) {
-  return messages.filter((m) => m.type === 'error')
+/*
+ * Plainer wording for Kratos messages that mention things we don't have
+ * (usernames, phone numbers). Kratos's message ids are stable; any id not
+ * listed keeps Kratos's own text.
+ */
+const MESSAGE_TEXT: Record<number, string> = {
+  4000006: "That email and password don't match. Check them and try again.",
+  4000007: 'An account with this email already exists. Sign in instead, or reset your password.',
+}
+
+function errorsOf(messages: UiText[]): UiText[] {
+  return messages.filter((m) => m.type === 'error').map((m) => ({ ...m, text: MESSAGE_TEXT[m.id] ?? m.text }))
 }
 
 function initialValues(flow: Flow): Record<string, string> {

@@ -8,6 +8,7 @@ import { parseFlow, type Flow } from './kratos'
 import loginFixture from './fixtures/login.json'
 import loginInvalid from './fixtures/login-invalid.json'
 import registrationFixture from './fixtures/registration.json'
+import registrationDuplicate from './fixtures/registration-duplicate.json'
 import registrationInvalid from './fixtures/registration-invalid.json'
 import registrationShort from './fixtures/registration-short-password.json'
 
@@ -72,11 +73,17 @@ describe('FlowForm', () => {
     const invalid = flowOf(loginInvalid)
     render(<FlowForm flow={invalid} submitLabel="Sign in" busy={false} onSubmit={() => {}} />)
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('The provided credentials are invalid')
+    expect(alert).toHaveTextContent("That email and password don't match.")
     expect(alert).toHaveFocus()
     // The email is kept, the password is not.
     expect(screen.getByLabelText('Email')).toHaveValue(invalid.nodes.find((n) => n.name === 'identifier')?.value)
     expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
+
+  it('rewords the duplicate-account message without usernames or phone numbers', () => {
+    render(<FlowForm flow={flowOf(registrationDuplicate)} submitLabel="Create account" busy={false} onSubmit={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('An account with this email already exists.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/phone|username/)
   })
 
   it('ties field errors to their fields and links to them from the summary', () => {
