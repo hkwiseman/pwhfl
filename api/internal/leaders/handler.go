@@ -108,26 +108,36 @@ func Handler(db Reader, logger *slog.Logger) http.Handler {
 func Build(season int, s scoring.Settings, sk []store.SkaterLine, gl []store.GoalieLine) Response {
 	out := Response{Season: season, Skaters: []SkaterJSON{}, Goalies: []GoalieJSON{}}
 	for _, k := range Skaters(s, sk) {
-		out.Skaters = append(out.Skaters, SkaterJSON{
-			ID: k.ID, FirstName: k.FirstName, LastName: k.LastName, Position: k.Position, Teams: k.Teams,
-			GamesPlayed: k.GamesPlayed, Goals: k.Goals, Assists: k.Assists,
-			PowerPlayPoints: k.PowerPlayPoints, ShortHandedPoints: k.ShortHandedPoints,
-			Shots: k.Shots, BlockedShots: k.BlockedShots, Hits: k.Hits, FaceoffWins: k.FaceoffWins,
-			PenaltyMinutes: k.PenaltyMinutes, HatTricks: k.HatTricks,
-			Points: k.Points.Float64(), PointsPerGame: k.PointsPerGame.Float64(),
-		})
+		out.Skaters = append(out.Skaters, ToSkaterJSON(k))
 	}
 	for _, g := range Goalies(s, gl) {
-		out.Goalies = append(out.Goalies, GoalieJSON{
-			ID: g.ID, FirstName: g.FirstName, LastName: g.LastName, Teams: g.Teams,
-			GamesPlayed: g.GamesPlayed, GamesStarted: g.GamesStarted,
-			Wins: g.Wins, Losses: g.Losses, OTLosses: g.OTLosses, Shutouts: g.Shutouts,
-			Saves: g.Saves, GoalsAgainst: g.GoalsAgainst,
-			Goals: g.Goals, Assists: g.Assists, PenaltyMinutes: g.PenaltyMinutes,
-			Points: g.Points.Float64(), PointsPerGame: g.PointsPerGame.Float64(),
-		})
+		out.Goalies = append(out.Goalies, ToGoalieJSON(g))
 	}
 	return out
+}
+
+// ToSkaterJSON shapes a Skater for a response.
+func ToSkaterJSON(k Skater) SkaterJSON {
+	return SkaterJSON{
+		ID: k.ID, FirstName: k.FirstName, LastName: k.LastName, Position: k.Position, Teams: k.Teams,
+		GamesPlayed: k.GamesPlayed, Goals: k.Goals, Assists: k.Assists,
+		PowerPlayPoints: k.PowerPlayPoints, ShortHandedPoints: k.ShortHandedPoints,
+		Shots: k.Shots, BlockedShots: k.BlockedShots, Hits: k.Hits, FaceoffWins: k.FaceoffWins,
+		PenaltyMinutes: k.PenaltyMinutes, HatTricks: k.HatTricks,
+		Points: k.Points.Float64(), PointsPerGame: k.PointsPerGame.Float64(),
+	}
+}
+
+// ToGoalieJSON shapes a Goalie for a response.
+func ToGoalieJSON(g Goalie) GoalieJSON {
+	return GoalieJSON{
+		ID: g.ID, FirstName: g.FirstName, LastName: g.LastName, Teams: g.Teams,
+		GamesPlayed: g.GamesPlayed, GamesStarted: g.GamesStarted,
+		Wins: g.Wins, Losses: g.Losses, OTLosses: g.OTLosses, Shutouts: g.Shutouts,
+		Saves: g.Saves, GoalsAgainst: g.GoalsAgainst,
+		Goals: g.Goals, Assists: g.Assists, PenaltyMinutes: g.PenaltyMinutes,
+		Points: g.Points.Float64(), PointsPerGame: g.PointsPerGame.Float64(),
+	}
 }
 
 // pickSeason reads ?season=, or falls back to the newest season with
