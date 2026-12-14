@@ -168,6 +168,48 @@ jobs:
       - name: Scan lockfiles
         run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1 scan source --recursive .
 
+  kratos:
+    name: Sign-in service (Kratos)
+    # Starts Kratos from compose.yaml with its real config and checks sign-up,
+    # sign-in, 2FA and email codes work (kratos/smoke_test.py). Kratos
+    # refuses to start if its config is invalid. The breached-password check
+    # needs Have I Been Pwned, an outside service, so it runs in its own
+    # job below and this one can be a required check.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Kratos and the mail catcher
+        run: docker compose up --detach --wait kratos mailpit
+      - name: Smoke test
+        run: |
+          ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q "$1")"; }
+          python3 kratos/smoke_test.py --no-breach-check "http://$(ip kratos):4433" "http://$(ip mailpit):8025"
+      - name: Kratos logs
+        if: failure()
+        run: docker compose logs kratos-db kratos-migrate kratos
+
+  kratos-breach:
+    name: Breached-password check (live)
+    # The same smoke test with the live Have I Been Pwned lookup. It fails
+    # if that service can't be reached, so green always means the lookup
+    # ran. Not a required check: an outage there isn't a problem here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Kratos
+        run: docker compose up --detach --wait kratos
+      - name: Smoke test with the breach check
+        run: |
+          ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q "$1")"; }
+          python3 kratos/smoke_test.py --require-breach-check "http://$(ip kratos):4433"
+      - name: Kratos logs
+        if: failure()
+        run: docker compose logs kratos-db kratos-migrate kratos
+
   images:
     name: Docker images build
     runs-on: ubuntu-latest

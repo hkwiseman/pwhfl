@@ -2,9 +2,25 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import css from '../styles/layout.css?raw'
-import { Wordmark } from './Wordmark'
+
+// Wordmark decides once per page load whether to play, so each test loads a
+// fresh copy of the module to stand in for a new page load.
+let Wordmark: typeof import('./Wordmark').Wordmark
+async function loadPage() {
+  vi.resetModules()
+  ;({ Wordmark } = await import('./Wordmark'))
+}
+
+beforeEach(async () => {
+  sessionStorage.clear()
+  await loadPage()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('Wordmark', () => {
   it('is a home link named "PWHL Fantasy"', () => {
@@ -29,6 +45,41 @@ describe('Wordmark', () => {
       link.classList.remove('wordmark--play')
       fire(link)
       expect(link).toHaveClass('wordmark--play')
+    }
+  })
+
+  it('plays only on the first page of a visit', async () => {
+    const first = render(<Wordmark />)
+    expect(screen.getByRole('link')).toHaveClass('wordmark--play')
+    first.unmount()
+
+    // Same tab, next page (a full page load): finished logo, no animation.
+    await loadPage()
+    render(<Wordmark />)
+    const link = screen.getByRole('link')
+    expect(link).toHaveClass('wordmark')
+    expect(link).not.toHaveClass('wordmark--play')
+
+    // Hover still replays it.
+    fireEvent.mouseEnter(link)
+    expect(link).toHaveClass('wordmark--play')
+  })
+
+  it('keeps the same choice across re-renders of one page', () => {
+    const { rerender } = render(<Wordmark />)
+    rerender(<Wordmark />)
+    expect(screen.getByRole('link')).toHaveClass('wordmark--play')
+  })
+
+  it('plays every time when storage is blocked', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError')
+    })
+    for (let page = 0; page < 2; page++) {
+      await loadPage()
+      const { unmount } = render(<Wordmark />)
+      expect(screen.getByRole('link')).toHaveClass('wordmark--play')
+      unmount()
     }
   })
 
