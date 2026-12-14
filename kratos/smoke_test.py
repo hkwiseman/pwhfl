@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Checks a running Kratos is set up the way we expect.
 
-    python3 kratos/smoke_test.py [--no-breach-check] http://<kratos-host>:4433 [http://<mailpit-host>:8025]
+    python3 kratos/smoke_test.py [--no-breach-check | --require-breach-check] http://<kratos-host>:4433 [http://<mailpit-host>:8025]
 
 CI runs it against the Compose stack (see .github/workflows/ci.yml). It uses
 only the standard library. It creates throwaway accounts, so only point it at
@@ -15,7 +15,8 @@ What it checks:
      email and password. Google is not offered unless turned on.
   3. A password from known breaches ("password123") is refused. This calls
      the Have I Been Pwned range API: it is skipped (with a note) when that
-     API can't be reached, and --no-breach-check skips it outright.
+     API can't be reached, and --no-breach-check skips it outright. With
+     --require-breach-check, not reaching the API is a failure instead.
   4. A new account gets a session, signing in with its password gives a
      new session for the same account, and its settings offer an
      authenticator app and backup codes (optional 2FA).
@@ -82,7 +83,7 @@ def check(ok, what):
         failures.append(what)
 
 
-def main(kratos, mailpit=None, breach_check=True):
+def main(kratos, mailpit=None, breach_check=True, require_breach_check=False):
     for _ in range(30):
         try:
             if call("GET", kratos + "/health/ready")[0] == 200:
@@ -106,6 +107,9 @@ def main(kratos, mailpit=None, breach_check=True):
 
     email = f"smoke-{secrets.token_hex(6)}@example.com"
     url = kratos + "/self-service/registration?flow=" + reg["id"]
+    if breach_check and require_breach_check and not hibp_reachable():
+        check(False, "Have I Been Pwned is reachable, so the breached-password check can run")
+        breach_check = False
     if breach_check and not hibp_reachable():
         # Kratos lets sign-up through when the service is down (by design,
         # ignore_network_errors), so the check below would fail for a reason
@@ -168,8 +172,10 @@ def main(kratos, mailpit=None, breach_check=True):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    flags = {"--no-breach-check", "--require-breach-check"}
     breach = "--no-breach-check" not in args
-    urls = [a.rstrip("/") for a in args if a != "--no-breach-check"]
-    if len(urls) not in (1, 2):
+    require = "--require-breach-check" in args
+    urls = [a.rstrip("/") for a in args if a not in flags]
+    if len(urls) not in (1, 2) or (require and not breach):
         sys.exit(__doc__)
-    main(*urls, breach_check=breach)
+    main(*urls, breach_check=breach, require_breach_check=require)
