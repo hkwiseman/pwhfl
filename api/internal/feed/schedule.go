@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,12 @@ type ScheduledGame struct {
 	Overtime     bool // the game went past regulation (true for shootouts too)
 	Shootout     bool
 	StatusText   string // "Final OT", "7:00 pm EST", ...
+	// GameType is "Regular Season", "Takeover Tour" (a home game moved to
+	// a neutral city) or "" (the feed leaves most 2026-27 games blank).
+	GameType string
+	// Venue is the arena, usually with its city after a bar:
+	// "Climate Pledge Arena | Seattle". Empty when the feed has none.
+	Venue string
 }
 
 type rawSchedule struct {
@@ -70,6 +77,8 @@ type rawScheduledGame struct {
 	// 1 went with home wins and 2 with visitor wins; we only use it as a flag).
 	Shootout   flexBool   `json:"shootout"`
 	GameStatus flexString `json:"game_status"`
+	GameType   flexString `json:"game_type"`
+	VenueName  flexString `json:"venue_name"`
 }
 
 func (rawScheduledGame) feedIgnored() []string {
@@ -79,8 +88,8 @@ func (rawScheduledGame) feedIgnored() []string {
 	return []string{
 		"id", "date_time_played", "date_played", "date", "date_with_day", "schedule_time", "scheduled_time",
 		"timezone", "quick_score", "period", "period_trans", "game_clock", "intermission", "game_number",
-		"game_type", "game_letter", "if_necessary", "use_shootouts", "schedule_notes", "notes_text",
-		"attendance", "location", "venue_name", "venue_url", "venue_location", "last_modified",
+		"game_letter", "if_necessary", "use_shootouts", "schedule_notes", "notes_text",
+		"attendance", "location", "venue_url", "venue_location", "last_modified",
 		"home_team_name", "home_team_code", "home_team_nickname", "home_team_city",
 		"home_team_division_long", "home_team_division_short",
 		"visiting_team_name", "visiting_team_code", "visiting_team_nickname", "visiting_team_city",
@@ -107,6 +116,7 @@ func parseSchedule(a *auditor, data []byte) ([]ScheduledGame, error) {
 			HomeGoals: int(r.HomeGoals), VisitorGoals: int(r.VisitGoals),
 			Status: GameStatus(r.Status), Started: bool(r.Started), Final: bool(r.Final),
 			Overtime: bool(r.Overtime), Shootout: bool(r.Shootout), StatusText: string(r.GameStatus),
+			GameType: strings.TrimSpace(string(r.GameType)), Venue: strings.TrimSpace(string(r.VenueName)),
 		})
 	}
 	return out, nil
