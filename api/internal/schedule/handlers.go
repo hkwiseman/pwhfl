@@ -6,8 +6,8 @@
 //	GET /api/schedule    every game of the season, played or not
 //	GET /api/standings   the league table, and each conference's
 //
-// Both take an optional ?season=ID and default to the newest season that
-// has been imported. /api/schedule also takes ?team=CODE to list one
+// Both take an optional ?season=ID and default to the newest season with
+// a saved schedule. /api/schedule also takes ?team=CODE to list one
 // team's games.
 package schedule
 
@@ -17,6 +17,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,9 +30,8 @@ import (
 
 // Reader is the part of store.Store these handlers use.
 type Reader interface {
-	LatestSeason(ctx context.Context) (int, error)
-	Teams(ctx context.Context, seasonID int) ([]store.Team, error)
-	SeasonSchedule(ctx context.Context, seasonID int) ([]store.ScheduleGame, error)
+	LatestScheduleSeason(ctx context.Context) (int, error)
+	SeasonScheduleView(ctx context.Context, seasonID int) (store.ScheduleView, error)
 }
 
 // Team names a team in the JSON responses.
@@ -114,14 +114,18 @@ const timeout = 5 * time.Second
 // ScheduleHandler serves GET /api/schedule.
 func ScheduleHandler(db Reader, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		code := r.URL.Query().Get("team")
+		query, ok := parseQuery(w, r, logger)
+		if !ok {
+			return
+		}
+		code := query.Get("team")
 		if code != "" && !codeRE.MatchString(code) {
 			writeError(w, logger, http.StatusBadRequest, "team must be a team code like MTL")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
-		season, teams, games, ok := load(ctx, w, r, db, logger)
+		season, teams, games, ok := load(ctx, w, query, db, logger)
 		if !ok {
 			return
 		}
@@ -151,9 +155,13 @@ func ScheduleHandler(db Reader, logger *slog.Logger) http.Handler {
 // StandingsHandler serves GET /api/standings.
 func StandingsHandler(db Reader, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query, ok := parseQuery(w, r, logger)
+		if !ok {
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
-		season, teams, games, ok := load(ctx, w, r, db, logger)
+		season, teams, games, ok := load(ctx, w, query, db, logger)
 		if !ok {
 			return
 		}
@@ -177,24 +185,32 @@ func StandingsHandler(db Reader, logger *slog.Logger) http.Handler {
 	})
 }
 
-// load reads the season, its teams and its schedule, writing the error
-// response itself and returning false on failure.
-func load(ctx context.Context, w http.ResponseWriter, r *http.Request, db Reader, logger *slog.Logger) (int, []store.Team, []store.ScheduleGame, bool) {
-	season, ok := pickSeason(ctx, w, r, db, logger)
+// parseQuery parses the query string, answering 400 itself when it is
+// malformed (url.Values.Get would silently drop a bad parameter and fall
+// back to a default).
+func parseQuery(w http.ResponseWriter, r *http.Request, logger *slog.Logger) (url.Values, bool) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeError(w, logger, http.StatusBadRequest, "the query string is malformed")
+		return nil, false
+	}
+	return query, true
+}
+
+// load reads the season, its teams and its schedule (from one snapshot),
+// writing the error response itself and returning false on failure.
+func load(ctx context.Context, w http.ResponseWriter, query url.Values, db Reader, logger *slog.Logger) (int, []store.Team, []store.ScheduleGame, bool) {
+	season, ok := pickSeason(ctx, w, query, db, logger)
 	if !ok {
 		return 0, nil, nil, false
 	}
-	teams, err := db.Teams(ctx, season)
-	if err != nil {
-		serverError(w, logger, "listing teams", err)
-		return 0, nil, nil, false
-	}
-	games, err := db.SeasonSchedule(ctx, season)
+	view, err := db.SeasonScheduleView(ctx, season)
 	if err != nil {
 		serverError(w, logger, "reading schedule", err)
 		return 0, nil, nil, false
 	}
-	if len(teams) == 0 || len(games) == 0 {
+	teams, games := view.Teams, view.Games
+	if len(games) == 0 {
 		writeError(w, logger, http.StatusNotFound, "no schedule has been imported for that season")
 		return 0, nil, nil, false
 	}
@@ -235,9 +251,10 @@ func table(name string, rows []standings.Row) Table {
 
 func teamRef(t store.Team) Team { return Team{Code: t.Code, Name: t.Name} }
 
-// pickSeason reads ?season=, or falls back to the newest imported season.
-func pickSeason(ctx context.Context, w http.ResponseWriter, r *http.Request, db Reader, logger *slog.Logger) (int, bool) {
-	if v := r.URL.Query().Get("season"); v != "" {
+// pickSeason reads ?season=, or falls back to the newest season with a
+// saved schedule (not the newest roster import, which comes first).
+func pickSeason(ctx context.Context, w http.ResponseWriter, query url.Values, db Reader, logger *slog.Logger) (int, bool) {
+	if v := query.Get("season"); v != "" {
 		season, err := strconv.Atoi(v)
 		if err != nil || season <= 0 || season > 10000 {
 			writeError(w, logger, http.StatusBadRequest, "season must be a positive whole number")
@@ -245,9 +262,9 @@ func pickSeason(ctx context.Context, w http.ResponseWriter, r *http.Request, db 
 		}
 		return season, true
 	}
-	season, err := db.LatestSeason(ctx)
+	season, err := db.LatestScheduleSeason(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, logger, http.StatusNotFound, "no season has been imported yet")
+		writeError(w, logger, http.StatusNotFound, "no schedule has been imported yet")
 		return 0, false
 	}
 	if err != nil {
