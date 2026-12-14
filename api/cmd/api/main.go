@@ -77,8 +77,7 @@ func main() {
 	case os.Args[1] == "disable-source":
 		err = disableSource(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news)", os.Args[1])
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, fetch-news, news-sources, enable-source, disable-source)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news, news-sources, enable-source, disable-source)", os.Args[1])
 	}
 	stop()
 	if err != nil {
