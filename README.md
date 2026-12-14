@@ -27,6 +27,8 @@ checks again every 15 seconds, so it catches up if the API was still starting.
 | web     | http://localhost:5173            | React app (Vite dev server)     |
 | api     | http://localhost:8080/api/health | Go API                          |
 | db      | localhost:5432                   | Postgres 18 (user/pass `pwhfl`) |
+| kratos  | http://localhost:5173/auth/      | Sign-in service, through Vite   |
+| mailpit | http://localhost:8025            | Catches emails sent in dev      |
 
 All ports are bound to `127.0.0.1`, so nothing is exposed to your network.
 Edits under `web/src` reload in the browser. After changing Go code, rebuild
@@ -46,8 +48,11 @@ kept. To wipe the local database and start over: `docker compose down -v`.
 ## How a request flows
 
 ```text
-browser ──> web (Vite, :5173) ──/api/*──> api (Go, :8080) ──> db (Postgres)
+browser ──> web (Vite, :5173) ──/api/*───> api (Go, :8080) ──> db (Postgres)
+                              └─/auth/*──> kratos (:4433) ───> db (its own kratos database)
 ```
+
+Sign-in is handled by Ory Kratos; see [kratos/README.md](kratos/README.md).
 
 The browser only ever talks to the web server. Vite forwards anything under
 `/api` to the Go API, so the frontend uses relative URLs like
@@ -58,7 +63,8 @@ role, so the frontend code doesn't change.
 
 ```text
 .
-├── compose.yaml              Local stack: db, api, web
+├── compose.yaml              Local stack: db, api, web, kratos, mailpit
+├── kratos/                   Sign-in service settings (Ory Kratos)
 ├── LICENSE                 PolyForm Noncommercial 1.0.0
 ├── scripts/
 │   └── check-license.sh      License text and source header check
