@@ -140,3 +140,34 @@ func source(t *testing.T, st *store.Store, slug string) store.NewsSource {
 	t.Fatalf("no source %q", slug)
 	return store.NewsSource{}
 }
+
+func TestSetNewsTeasers(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO news_items (source_id, url, title, teaser, kind, published_at)
+		SELECT id, 'https://example.com/a', 'Headline', 'A teaser', 'article', now()
+		FROM news_sources WHERE slug = 'pwhl'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetNewsTeasers(ctx, "pwhl", true); err != nil {
+		t.Fatal(err)
+	}
+	if !source(t, st, "pwhl").TeasersAllowed {
+		t.Fatal("teasers not allowed after SetNewsTeasers(true)")
+	}
+	if err := st.SetNewsTeasers(ctx, "pwhl", false); err != nil {
+		t.Fatal(err)
+	}
+	var teasers int
+	if err := pool.QueryRow(ctx, `SELECT count(teaser) FROM news_items`).Scan(&teasers); err != nil {
+		t.Fatal(err)
+	}
+	if source(t, st, "pwhl").TeasersAllowed || teasers != 0 {
+		t.Fatalf("after turning teasers off: allowed %v, %d teasers kept", source(t, st, "pwhl").TeasersAllowed, teasers)
+	}
+	if err := st.SetNewsTeasers(ctx, "nope", true); !errors.Is(err, store.ErrNoSource) {
+		t.Fatalf("unknown slug: err = %v, want ErrNoSource", err)
+	}
+}

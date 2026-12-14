@@ -14,6 +14,9 @@
 //	api verify-games -season 8      # compare the saved games with the feed's season totals
 //	api import-schedule -season 11  # load every game on the schedule, played or not (rosters first)
 //	api fetch-news                  # read every enabled news feed once
+//	api news-sources                # list news sources and their status
+//	api enable-source -slug pwhl -permission "who agreed, when" [-teasers]
+//	api disable-source -slug pwhl   # stop showing a source at once
 //
 // For a past season with mid-season moves, run import-rosters, then
 // import-games, then import-rosters again: players the feed lists on two
@@ -67,8 +70,14 @@ func main() {
 		err = importSchedule(ctx, logger, os.Args[2:])
 	case os.Args[1] == "fetch-news":
 		err = fetchNews(ctx, logger, os.Args[2:])
+	case os.Args[1] == "news-sources":
+		err = newsSources(ctx, logger, os.Args[2:])
+	case os.Args[1] == "enable-source":
+		err = enableSource(ctx, logger, os.Args[2:])
+	case os.Args[1] == "disable-source":
+		err = disableSource(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news, news-sources, enable-source, disable-source)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -336,6 +345,80 @@ func fetchNews(ctx context.Context, logger *slog.Logger, args []string) error {
 	return nil
 }
 
+// newsSources prints every news source with its status.
+func newsSources(ctx context.Context, logger *slog.Logger, args []string) error {
+	if len(args) > 0 {
+		return errors.New("usage: api news-sources")
+	}
+	_, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	sources, err := store.New(pool).NewsSources(ctx)
+	if err != nil {
+		return err
+	}
+	for _, s := range sources {
+		logger.Info("news source", "slug", s.Slug, "name", s.Name, "kind", s.Kind, "enabled", s.Enabled,
+			"teasers", s.TeasersAllowed, "permission", s.PermissionNote, "last_fetched_at", s.LastFetchedAt,
+			"last_error", s.LastError)
+	}
+	return nil
+}
+
+// enableSource switches a news source on. A permission note saying who
+// agreed, and when, is required.
+func enableSource(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("enable-source", flag.ContinueOnError)
+	slug := flags.String("slug", "", "source slug, from api news-sources")
+	note := flags.String("permission", "", `who gave permission and when, for example "Jane Doe, editor, email 2026-12-14"`)
+	teasers := flags.Bool("teasers", false, "also show the feed's short excerpt under each headline")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *slug == "" || flags.NArg() > 0 {
+		return errors.New(`usage: api enable-source -slug SLUG -permission "who agreed, when" [-teasers]`)
+	}
+	_, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	st := store.New(pool)
+	if err := st.EnableNewsSource(ctx, *slug, *note); err != nil {
+		return err
+	}
+	if err := st.SetNewsTeasers(ctx, *slug, *teasers); err != nil {
+		return err
+	}
+	logger.Info("news source enabled", "slug", *slug, "teasers", *teasers)
+	return nil
+}
+
+// disableSource switches a news source off. Its items stop showing on the
+// next request; nothing is deleted.
+func disableSource(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("disable-source", flag.ContinueOnError)
+	slug := flags.String("slug", "", "source slug, from api news-sources")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *slug == "" || flags.NArg() > 0 {
+		return errors.New("usage: api disable-source -slug SLUG")
+	}
+	_, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.New(pool).DisableNewsSource(ctx, *slug); err != nil {
+		return err
+	}
+	logger.Info("news source disabled", "slug", *slug)
+	return nil
+}
+
 // serve runs the HTTP API until ctx is cancelled.
 func serve(ctx context.Context, logger *slog.Logger) error {
 	cfg, pool, err := connect(ctx, logger, true)
@@ -352,6 +435,12 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
+	}
+
+	if cfg.NewsPollInterval > 0 {
+		go news.Poll(ctx, store.New(pool), news.Fetcher{}, cfg.NewsPollInterval, logger)
+	} else {
+		logger.Info("news polling is off (NEWS_POLL_INTERVAL=off)")
 	}
 
 	serveErr := make(chan error, 1)

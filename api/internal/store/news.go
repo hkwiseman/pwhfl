@@ -228,3 +228,28 @@ func (st *Store) TagNames(ctx context.Context) (players []Player, teams []Team, 
 	}
 	return players, teams, rows.Err()
 }
+
+// SetNewsTeasers sets whether a source's teasers may be shown. Turning
+// them off also clears teasers already saved from it.
+func (st *Store) SetNewsTeasers(ctx context.Context, slug string, allowed bool) error {
+	tx, err := st.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id int
+	err = tx.QueryRow(ctx,
+		`UPDATE news_sources SET teasers_allowed = $2 WHERE slug = $1 RETURNING id`, slug, allowed).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%w: %q", ErrNoSource, slug)
+	}
+	if err != nil {
+		return fmt.Errorf("setting teasers for %q: %w", slug, err)
+	}
+	if !allowed {
+		if _, err := tx.Exec(ctx, `UPDATE news_items SET teaser = NULL WHERE source_id = $1`, id); err != nil {
+			return fmt.Errorf("clearing teasers for %q: %w", slug, err)
+		}
+	}
+	return tx.Commit(ctx)
+}

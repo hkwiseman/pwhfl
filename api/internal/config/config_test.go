@@ -6,6 +6,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -22,12 +23,12 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults port to 8080",
 			env:  map[string]string{"DATABASE_URL": "postgres://x"},
-			want: Config{Port: 8080, DatabaseURL: "postgres://x"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", NewsPollInterval: 30 * time.Minute},
 		},
 		{
 			name: "reads port",
 			env:  map[string]string{"PORT": "9000", "DATABASE_URL": "postgres://x"},
-			want: Config{Port: 9000, DatabaseURL: "postgres://x"},
+			want: Config{Port: 9000, DatabaseURL: "postgres://x", NewsPollInterval: 30 * time.Minute},
 		},
 		{
 			name: "reads feed settings",
@@ -36,13 +37,33 @@ func TestLoad(t *testing.T) {
 				"PWHL_FEED_URL": "https://feed.example/index.php",
 				"PWHL_FEED_KEY": "k",
 			},
-			want: Config{Port: 8080, DatabaseURL: "postgres://x", FeedURL: "https://feed.example/index.php", FeedKey: "k"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", FeedURL: "https://feed.example/index.php", FeedKey: "k", NewsPollInterval: 30 * time.Minute},
 		},
 		{
 			name: "feed url must be https",
 			env:  map[string]string{"DATABASE_URL": "postgres://x", "PWHL_FEED_URL": "http://feed.example"}, //nolint:gosec // G101: fake values
 
 			wantErrs: []string{"PWHL_FEED_URL must start with https://"},
+		},
+		{
+			name: "news polling can be turned off",
+			env:  map[string]string{"DATABASE_URL": "postgres://x", "NEWS_POLL_INTERVAL": "off"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x"},
+		},
+		{
+			name: "news polling interval",
+			env:  map[string]string{"DATABASE_URL": "postgres://x", "NEWS_POLL_INTERVAL": "1h"},
+			want: Config{Port: 8080, DatabaseURL: "postgres://x", NewsPollInterval: time.Hour},
+		},
+		{
+			name:     "news polling too often",
+			env:      map[string]string{"DATABASE_URL": "postgres://x", "NEWS_POLL_INTERVAL": "30s"},
+			wantErrs: []string{"NEWS_POLL_INTERVAL must be"},
+		},
+		{
+			name:     "news polling not a duration",
+			env:      map[string]string{"DATABASE_URL": "postgres://x", "NEWS_POLL_INTERVAL": "often"},
+			wantErrs: []string{"NEWS_POLL_INTERVAL must be"},
 		},
 		{
 			name:     "missing database url",
