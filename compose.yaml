@@ -48,6 +48,8 @@ services:
     environment:
       # Vite forwards /api/* here (see web/vite.config.ts).
       API_PROXY_TARGET: http://api:8080
+      # Vite forwards /auth/* here with the prefix removed.
+      KRATOS_PROXY_TARGET: http://kratos:4433
     ports:
       - "127.0.0.1:5173:5173"
     volumes:
@@ -56,6 +58,71 @@ services:
       - /app/node_modules
     depends_on:
       - api
+
+  # ---- Sign-in (Ory Kratos). See kratos/README.md. ----
+
+  # One-shot: creates Kratos's own Postgres role and database.
+  kratos-db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    entrypoint: ["/bin/sh", "/init-db.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: pwhfl
+      PGPASSWORD: pwhfl
+      PGDATABASE: pwhfl
+      KRATOS_DB_PASSWORD: kratos
+    volumes:
+      - ./kratos/init-db.sh:/init-db.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # One-shot: brings Kratos's tables up to date.
+  kratos-migrate:
+    image: &kratos-image oryd/kratos:v26.2.0-distroless@sha256:481bfc3022e5427ffb94570eef84480b99c9f8158388378c57df8c1a4a104b3d
+    command: ["migrate", "sql", "--read-from-env", "--yes"]
+    environment:
+      DSN: &kratos-dsn postgres://kratos:kratos@db:5432/kratos?sslmode=disable&max_conns=10
+      SQA_OPT_OUT: "true"
+    depends_on:
+      kratos-db:
+        condition: service_completed_successfully
+    restart: "no"
+
+  kratos:
+    image: *kratos-image
+    command: ["serve", "--config", "/etc/config/kratos/kratos.yml", "--watch-courier"]
+    environment:
+      DSN: *kratos-dsn
+      # Don't send Ory usage telemetry.
+      SQA_OPT_OUT: "true"
+      # Local-only secrets. Production sets its own long random values.
+      SECRETS_COOKIE: local-dev-cookie-secret-change-me
+      SECRETS_CIPHER: local-dev-cipher-secret-32-chars
+      SECRETS_PAGINATION: local-dev-pagination-secret-change-me
+      # Local mail catcher; read the emails at http://localhost:8025.
+      COURIER_SMTP_CONNECTION_URI: smtp://mailpit:1025/?disable_starttls=true
+      # Google sign-in stays off until real keys exist (see kratos/README.md).
+      SELFSERVICE_METHODS_OIDC_ENABLED: ${KRATOS_GOOGLE_ENABLED:-false}
+      SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS: ${KRATOS_OIDC_PROVIDERS:-[]}
+    volumes:
+      - ./kratos:/etc/config/kratos:ro
+    # No ports: the browser reaches Kratos through Vite at /auth/, and the
+    # admin API (4434) stays inside the Compose network.
+    depends_on:
+      kratos-migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  # Catches every email Kratos sends in development. Nothing leaves your machine.
+  mailpit:
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
 
 volumes:
   db-data:
