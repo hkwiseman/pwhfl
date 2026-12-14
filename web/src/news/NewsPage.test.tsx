@@ -19,6 +19,9 @@ describe('route', () => {
   it('sends /news to the news page', () => {
     expect(route('/news').type).toBe(NewsPage)
     expect(route('/news/').type).toBe(NewsPage)
+    expect(route('/news/videos').props).toMatchObject({ view: 'videos' })
+    expect(route('/news/articles/').props).toMatchObject({ view: 'articles' })
+    expect(route('/news/other').type).not.toBe(NewsPage)
   })
 })
 
@@ -47,6 +50,9 @@ describe('NewsPage', () => {
 
     const second = screen.getByRole('article', { name: /Frost highlights/ })
     expect(within(second).getByText('Every goal')).toBeInTheDocument()
+    expect(within(second).getByText('Highlights')).toBeInTheDocument()
+    expect(within(second).getByRole('button', { name: 'Play video: Frost highlights' })).toBeInTheDocument()
+    expect(within(first).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'More stories' })).toBeNull()
   })
 
@@ -69,7 +75,7 @@ describe('NewsPage', () => {
   it('explains an empty list', async () => {
     mockNews({ '/api/news': { stories: [], next: null } })
     render(<NewsPage />)
-    expect(await screen.findByText(/No headlines yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No headlines or videos yet/)).toBeInTheDocument()
   })
 
   it('says so when the news fails to load or is malformed', async () => {
@@ -77,5 +83,29 @@ describe('NewsPage', () => {
     render(<NewsPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent("The news couldn’t be loaded")
     expect(screen.queryByRole('link', { name: /Victoire/ })).toBeNull()
+  })
+
+  it('asks for videos only on /news/videos and marks that pill current', async () => {
+    const fetchFn = mockNews({
+      '/api/news?type=videos': {
+        stories: [story({ id: 9, title: 'Postgame press conference', kind: 'press', videoId: 'abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk' })],
+        next: null,
+      },
+    })
+    render(<NewsPage view="videos" />)
+    const card = await screen.findByRole('article', { name: /Postgame press conference/ })
+    expect(fetchFn).toHaveBeenCalledWith('/api/news?type=videos', expect.anything())
+    expect(within(card).getByText('Press conference')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Postgame press conference (on youtube.com)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Highlights and press conferences' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'News type' })
+    expect(within(nav).getByRole('link', { name: 'Videos' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'All' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('says when there are no videos yet', async () => {
+    mockNews({ '/api/news?type=videos': { stories: [], next: null } })
+    render(<NewsPage view="videos" />)
+    expect(await screen.findByText(/No videos yet/)).toBeInTheDocument()
   })
 })

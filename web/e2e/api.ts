@@ -131,6 +131,44 @@ export const NEWS = {
   next: null,
 }
 
+/** The videos view: one highlight and one press conference. */
+export const VIDEOS = {
+  stories: [
+    {
+      id: 5,
+      title: 'HIGHLIGHTS | Toronto Sceptres at Montréal Victoire',
+      url: 'https://www.youtube.com/watch?v=sample00001',
+      teaser: null,
+      kind: 'highlight',
+      publishedAt: '2026-01-15T05:00:00Z',
+      videoId: 'sample00001',
+      source: { name: 'PWHL', homeUrl: 'https://www.youtube.com/@thepwhl' },
+      players: [],
+      teams: [
+        { code: 'MTL', name: 'Montréal Victoire' },
+        { code: 'TOR', name: 'Toronto Sceptres' },
+      ],
+    },
+    {
+      id: 4,
+      title: 'Postgame press conference: Victoire',
+      url: 'https://www.youtube.com/watch?v=sample00002',
+      teaser: null,
+      kind: 'press',
+      publishedAt: '2026-01-15T04:30:00Z',
+      videoId: 'sample00002',
+      source: { name: 'PWHL', homeUrl: 'https://www.youtube.com/@thepwhl' },
+      players: [],
+      teams: [{ code: 'MTL', name: 'Montréal Victoire' }],
+    },
+  ],
+  next: null,
+}
+
+// A flat stand-in for YouTube thumbnails, so tests never reach i.ytimg.com.
+const THUMBNAIL =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#3b6b8f"/></svg>'
+
 /** Answers every /api request on `page` from the data above. */
 export async function mockApi(page: Page): Promise<void> {
   await page.route('**/api/**', (route) => {
@@ -139,8 +177,12 @@ export async function mockApi(page: Page): Promise<void> {
     if (path === '/api/teams') return route.fulfill({ json: { season: SEASON, teams: TEAMS } })
     if (path === `/api/teams/${ROSTER.team.code}/roster`) return route.fulfill({ json: ROSTER })
     if (path === '/api/leaders') return route.fulfill({ json: LEADERS })
-    if (path === '/api/news') return route.fulfill({ json: NEWS })
+    if (path === '/api/news') {
+      const type = new URL(route.request().url()).searchParams.get('type')
+      return route.fulfill({ json: type === 'videos' ? VIDEOS : NEWS })
+    }
     // Anything else is a test bug: a page asked for data we don't provide.
     return route.fulfill({ status: 404, json: { error: `no fixture for ${path}` } })
   })
+  await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: THUMBNAIL }))
 }

@@ -17,6 +17,8 @@ export function App() {
 export function route(pathname: string) {
   if (pathname === '/style-guide') return <StyleGuide />
   if (pathname === '/news' || pathname === '/news/') return <NewsPage />
+  const news = /^\/news\/(articles|videos)\/?$/.exec(pathname)
+  if (news) return <NewsPage key={news[1]} view={news[1] as 'articles' | 'videos'} />
   if (pathname === '/leaders' || pathname === '/leaders/') return <LeadersPage view="skaters" />
   if (pathname === '/leaders/goalies' || pathname === '/leaders/goalies/') return <LeadersPage view="goalies" />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />

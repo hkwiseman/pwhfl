@@ -6,6 +6,14 @@ import type { ApiStory } from '../api/news'
 import { TeamChip } from '../ui/TeamChip'
 import { chipTeam } from '../ui/teams'
 import { formatAge, formatFull } from './age'
+import { VideoPlayer } from './VideoPlayer'
+
+const KIND_LABEL: Record<ApiStory['kind'], string | null> = {
+  article: null,
+  highlight: 'Highlights',
+  press: 'Press conference',
+  video: 'Video',
+}
 
 /**
  * A list of link-out story cards: source and age, the headline linking to
@@ -28,9 +36,16 @@ function Story({ story, now }: { story: ApiStory; now: Date }) {
   const titleId = useId()
   const published = new Date(story.publishedAt)
   const host = new URL(story.url).hostname.replace(/^www\./, '')
+  const kind = KIND_LABEL[story.kind]
   return (
     <article className="story" aria-labelledby={titleId}>
       <p className="story__meta">
+        {kind && (
+          <>
+            <span className="story__kind">{kind}</span>
+            <span aria-hidden="true"> · </span>
+          </>
+        )}
         <span className="story__source">{story.source.name}</span>
         <span aria-hidden="true"> · </span>
         <time dateTime={story.publishedAt} title={formatFull(published)}>
@@ -43,6 +58,7 @@ function Story({ story, now }: { story: ApiStory; now: Date }) {
           <span className="visually-hidden">(on {host})</span>
         </a>
       </h3>
+      {story.videoId && <VideoPlayer videoId={story.videoId} title={story.title} />}
       {story.teaser && <p className="story__teaser">{story.teaser}</p>}
       {(story.teams.length > 0 || story.players.length > 0) && (
         <ul className="story__tags" aria-label="Mentioned">
