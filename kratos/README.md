@@ -58,6 +58,11 @@ ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end
 python3 kratos/smoke_test.py "http://$(ip kratos):4433" "http://$(ip mailpit):8025"
 ```
 
+In CI, the required "Sign-in service (Kratos)" job runs it with
+`--no-breach-check`. The live Have I Been Pwned lookup runs in its own job,
+"Breached-password check (live)", which isn't required because it depends on
+an outside service.
+
 ## Production settings
 
 Production sets these environment variables on the `kratos` service. Never
