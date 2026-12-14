@@ -97,6 +97,40 @@ const LEADERS = {
   ],
 }
 
+/** News page stories; dates sit around the screenshot tests' frozen clock. */
+export const NEWS = {
+  stories: [
+    {
+      id: 3,
+      title: 'Montréal Victoire sign forward to a three-year deal',
+      url: 'https://www.thepwhl.com/en/news/sample-3',
+      teaser: 'The Victoire announced today that they have signed a forward through 2029.',
+      kind: 'article',
+      publishedAt: '2026-01-15T15:00:00Z',
+      videoId: null,
+      source: { name: 'PWHL', homeUrl: 'https://www.thepwhl.com' },
+      players: [{ id: 31, firstName: 'Marie-Philip', lastName: 'Poulin' }],
+      teams: [{ code: 'MTL', name: 'Montréal Victoire' }],
+    },
+    {
+      id: 2,
+      title: 'Victoire edge Sceptres in a shootout',
+      url: 'https://www.theicegarden.com/sample-2',
+      teaser: null,
+      kind: 'article',
+      publishedAt: '2026-01-14T03:00:00Z',
+      videoId: null,
+      source: { name: 'The Ice Garden', homeUrl: 'https://www.theicegarden.com' },
+      players: [],
+      teams: [
+        { code: 'MTL', name: 'Montréal Victoire' },
+        { code: 'TOR', name: 'Toronto Sceptres' },
+      ],
+    },
+  ],
+  next: null,
+}
+
 /** Answers every /api request on `page` from the data above. */
 export async function mockApi(page: Page): Promise<void> {
   await page.route('**/api/**', (route) => {
@@ -105,6 +139,7 @@ export async function mockApi(page: Page): Promise<void> {
     if (path === '/api/teams') return route.fulfill({ json: { season: SEASON, teams: TEAMS } })
     if (path === `/api/teams/${ROSTER.team.code}/roster`) return route.fulfill({ json: ROSTER })
     if (path === '/api/leaders') return route.fulfill({ json: LEADERS })
+    if (path === '/api/news') return route.fulfill({ json: NEWS })
     // Anything else is a test bug: a page asked for data we don't provide.
     return route.fulfill({ status: 404, json: { error: `no fixture for ${path}` } })
   })
