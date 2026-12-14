@@ -99,7 +99,7 @@ var wantSeason11 = map[string]struct{ players, goalies int }{
 
 func TestFetchRostersFromSavedFeed(t *testing.T) {
 	client, warn := savedFeed(t)
-	season, err := FetchRosters(context.Background(), client, 11, slog.New(warn))
+	season, err := FetchRosters(context.Background(), client, 11, Placement{}, slog.New(warn))
 	if err != nil {
 		t.Fatal(err)
 	}
