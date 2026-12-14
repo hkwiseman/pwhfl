@@ -135,8 +135,13 @@ func TestSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range raw.Games {
-		if g["id"] == float64(105) && (g["homeGoals"] != nil || g["visitorGoals"] != nil) {
-			t.Errorf("game 105 goals should be null: %v", g)
+		if g["id"] != float64(105) {
+			continue
+		}
+		for _, key := range []string{"homeGoals", "visitorGoals"} {
+			if v, present := g[key]; !present || v != nil {
+				t.Errorf("game 105 %s should be present and null: %v", key, g)
+			}
 		}
 	}
 }
@@ -167,6 +172,8 @@ func TestScheduleErrors(t *testing.T) {
 		"/api/standings?season=-1":     http.StatusBadRequest,
 		"/api/standings?season=99999":  http.StatusBadRequest,
 		"/api/schedule?season=11&x=1":  http.StatusOK,
+		"/api/schedule?team=%zz":       http.StatusBadRequest,
+		"/api/standings?season=%zz":    http.StatusBadRequest,
 		"/api/standings?season=11&x=1": http.StatusOK,
 	} {
 		handler := h
@@ -223,5 +230,68 @@ func TestStandings(t *testing.T) {
 	}
 	if west.Name != "Western Conference" || len(west.Rows) != 1 || west.Rows[0].Team.Code != "MIN" || west.Rows[0].Rank != 1 {
 		t.Errorf("west = %+v", west)
+	}
+}
+
+// Rosters are imported before the schedule, so for a while the newest
+// season has teams but no games. The default stays on the newest season
+// that has a schedule.
+func TestDefaultSeasonHasASchedule(t *testing.T) {
+	st := seed(t)
+	if _, err := st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
+		SeasonID: 12,
+		Teams:    []store.Team{{ID: 3, Code: "MTL", Name: "Montréal Victoire", Conference: "Eastern Conference"}},
+		Players:  []store.Player{{ID: 31, FirstName: "A", LastName: "A", TeamID: 3, Jersey: "29", Position: "C", Active: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if body := decode[ScheduleResponse](t, get(t, ScheduleHandler(st, quiet()), "/api/schedule")); body.Season != 11 {
+		t.Errorf("schedule season = %d, want 11", body.Season)
+	}
+	if body := decode[StandingsResponse](t, get(t, StandingsHandler(st, quiet()), "/api/standings")); body.Season != 11 {
+		t.Errorf("standings season = %d, want 11", body.Season)
+	}
+	if rec := get(t, ScheduleHandler(st, quiet()), "/api/schedule?season=12"); rec.Code != http.StatusNotFound {
+		t.Errorf("season 12 asked for directly: status %d, want 404", rec.Code)
+	}
+}
+
+// A roster correction can drop a team from a season while its saved games
+// stay. Those games keep their teams' names, and their results still
+// count in the league table.
+func TestTeamDroppedFromSeasonKeepsItsGames(t *testing.T) {
+	st := seed(t)
+	if _, err := st.ReplaceSeasonRosters(context.Background(), store.SeasonRosters{
+		SeasonID:        11,
+		AllowBigChanges: true,
+		Teams: []store.Team{
+			{ID: 3, Code: "MTL", Name: "Montréal Victoire", Conference: "Eastern Conference"},
+			{ID: 1, Code: "BOS", Name: "Boston Fleet", Conference: "Eastern Conference"},
+		},
+		Players: []store.Player{
+			{ID: 31, FirstName: "A", LastName: "A", TeamID: 3, Jersey: "29", Position: "C", Active: true},
+			{ID: 10, FirstName: "B", LastName: "B", TeamID: 1, Jersey: "5", Position: "LD", Active: true},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sched := decode[ScheduleResponse](t, get(t, ScheduleHandler(st, quiet()), "/api/schedule?team=MIN"))
+	if len(sched.Games) != 4 {
+		t.Fatalf("Minnesota's games = %d, want 4", len(sched.Games))
+	}
+	for _, g := range sched.Games {
+		if g.Home.Code == "" || g.Visitor.Code == "" || g.Home.Name == "" || g.Visitor.Name == "" {
+			t.Errorf("game %d lost a team: %+v vs %+v", g.ID, g.Home, g.Visitor)
+		}
+	}
+	body := decode[StandingsResponse](t, get(t, StandingsHandler(st, quiet()), "/api/standings"))
+	points := map[string]int{}
+	gp := map[string]int{}
+	for _, r := range body.League.Rows {
+		points[r.Team.Code], gp[r.Team.Code] = r.Points, r.GamesPlayed
+	}
+	if len(body.League.Rows) != 3 || points["MTL"] != 4 || points["MIN"] != 3 || points["BOS"] != 2 ||
+		gp["MTL"] != 2 || gp["MIN"] != 2 || gp["BOS"] != 2 {
+		t.Errorf("league = %+v", body.League.Rows)
 	}
 }

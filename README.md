@@ -287,7 +287,9 @@ The API serves what was imported:
 | `GET /api/standings`            | the league table, plus each conference's     |
 
 All take an optional `?season=11` and default to the newest imported
-season. The web app shows rosters at `/rosters` and `/rosters/MTL`.
+season (for the schedule and standings, the newest season with a saved
+schedule, since rosters are imported first). The web app shows rosters at
+`/rosters` and `/rosters/MTL`.
 
 Standings are worked out from the schedule's final scores in
 `api/internal/standings`: 3 points for a regulation win, 2 for an overtime
@@ -295,6 +297,8 @@ or shootout win, 1 for an overtime or shootout loss, then the league's
 tiebreakers (fewer games played, regulation wins, regulation plus overtime
 wins, total wins, head to head, goal difference, goals for). A conference
 table counts every game, including games against the other conference.
+If a roster correction drops a team from a season, its saved games keep
+counting: the team stays in the league table, outside any conference.
 
 Tests that need a database get their own throwaway schema from
 `api/internal/dbtest`, so they can run side by side.
