@@ -51,17 +51,20 @@ browser ──> web (Vite, :5173) ──/api/*──> api (Go, :8080) ──> db
 
 The browser only ever talks to the web server. Vite forwards anything under
 `/api` to the Go API, so the frontend uses relative URLs like
-`fetch('/api/health')`. In production a reverse proxy will play the same
-role, so the frontend code doesn't change.
+`fetch('/api/health')`. In production Caddy plays the same role (see
+[Production stack](#production-stack)), so the frontend code doesn't change.
 
 ## Folder layout
 
 ```text
 .
 ├── compose.yaml              Local stack: db, api, web
+├── compose.prod.yaml         Production stack: Caddy (HTTPS), api, db
+├── .env.prod.example         Production settings to fill in on the server
 ├── LICENSE                 PolyForm Noncommercial 1.0.0
 ├── scripts/
-│   └── check-license.sh      License text and source header check
+│   ├── check-license.sh      License text and source header check
+│   └── smoke-prod.sh         Starts the production stack locally and checks it
 ├── .github/
 │   ├── workflows/ci.yml      CI run on every pull request
 │   └── dependabot.yml        Weekly dependency update PRs
@@ -89,7 +92,8 @@ role, so the frontend code doesn't change.
     ├── vite.config.ts        Dev server, /api proxy and test settings
     ├── eslint.config.js      Lint rules, including accessibility checks
     ├── .npmrc                Install safety settings (see below)
-    └── Dockerfile            Dev image now; production stage comes later
+    ├── Caddyfile             Production web server: HTTPS, headers, /api proxy
+    └── Dockerfile            Dev image, and the production Caddy image
 ```
 
 ## Running checks without Docker
@@ -290,6 +294,34 @@ season. The web app shows them at `/rosters` and `/rosters/MTL`.
 Tests that need a database get their own throwaway schema from
 `api/internal/dbtest`, so they can run side by side.
 
+## Production stack
+
+`compose.prod.yaml` runs the site the way the server will:
+
+```text
+internet ──:443──> web (Caddy) ──/api/*──> api (Go) ──> db (Postgres)
+                     └── everything else: the built React app
+```
+
+- **web** is Caddy with the built app inside (the `prod` stage of
+  `web/Dockerfile`, configured by `web/Caddyfile`). It's the only service
+  that publishes ports (80 and 443). It gets a Let's Encrypt certificate
+  for `SITE_ADDRESS`, redirects HTTP to HTTPS, and adds security headers,
+  including a Content Security Policy that only allows files from this site.
+- **api** and **db** are reachable only on the stack's private network.
+- Settings live in a `.env` file on the server; `.env.prod.example` lists
+  them. Container logs are capped at 50 MB per service.
+
+Try it on your machine (needs ports 80 and 443 free):
+
+```sh
+scripts/smoke-prod.sh
+```
+
+That builds the images, starts the stack under a separate project name
+with `SITE_ADDRESS=localhost` (Caddy uses its own local certificate), runs
+the checks CI runs, and removes everything afterwards.
+
 ## CI
 
 Every pull request runs these jobs (see `.github/workflows/ci.yml`):
@@ -307,6 +339,8 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
   pinned Playwright container image; bump its tag together with
   `@playwright/test`.
 - **Docker images build:** makes sure both Dockerfiles still build.
+- **Production stack:** checks `web/Caddyfile` is formatted (`caddy fmt`) and runs
+  `scripts/smoke-prod.sh` (see [Production stack](#production-stack)).
 - **License headers:** runs `scripts/check-license.sh` (see [License](#license)).
 
 ## Dependency rules

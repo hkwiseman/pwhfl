@@ -15,7 +15,13 @@ ENV VITE_HOST=0.0.0.0
 CMD ["npm", "run", "dev"]
 
 # ---- build: static files in /app/dist ----
-# A later deploy ticket adds a production stage that serves these files.
 FROM deps AS build
 COPY . .
 RUN npm run build
+
+# ---- prod: Caddy serving the built app (used by compose.prod.yaml) ----
+# Caddy also handles HTTPS and forwards /api to the Go API; see Caddyfile.
+# Pinned by digest; update the tag and digest together.
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS prod
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv

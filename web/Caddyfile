@@ -1,0 +1,73 @@
+# Copyright 2026 Harrison Kyle Wiseman
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+# Production web server (see compose.prod.yaml). Caddy is the only thing
+# the internet talks to. It:
+#   - gets and renews a Let's Encrypt certificate for SITE_ADDRESS and
+#     redirects http:// to https://
+#   - serves the built React app from /srv
+#   - forwards /api/* to the Go API, so the app keeps using relative URLs
+#
+# SITE_ADDRESS is the bare domain (for example pwhfl.example). Set it to
+# "localhost" to test on your own machine: Caddy then uses its own local
+# certificate instead of Let's Encrypt.
+{
+	# Caddy's admin API is only useful for live config changes, which we
+	# don't do. Turning it off removes a listening port.
+	admin off
+
+	# Let's Encrypt uses this address to warn about expiring certificates.
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		# Browsers remember to use HTTPS for a year. Subdomains are left out
+		# until we know whether any subdomain will need plain HTTP.
+		Strict-Transport-Security "max-age=31536000"
+		# Only load scripts, styles, fonts and data from this site. The app
+		# has no inline scripts or styles (theme-init.js is a file for this
+		# reason), so it needs no 'unsafe-inline'.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Don't advertise the server software.
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Sign-in (Ory Kratos) goes here when it lands, as its own handle block
+	# above the app's, for example:
+	#   handle_path /auth/* {
+	#       reverse_proxy kratos:4433
+	#   }
+	# Keep it on this domain so the session cookie stays first-party.
+
+	# Vite puts a content hash in every file name under /assets, so a changed
+	# file always has a new name and these can be cached forever. A missing
+	# asset is a plain 404 (not the app's HTML), and isn't cached.
+	handle /assets/* {
+		root * /srv
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else: index.html, theme-init.js and the app's own routes
+	# (/rosters, /style-guide...), which get index.html because they aren't
+	# files. Browsers check with the server on each visit, so a deploy shows
+	# up at once.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
