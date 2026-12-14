@@ -3,6 +3,7 @@
 
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
+import { LeadersPage } from './leaders/LeadersPage'
 import { NewsPage } from './news/NewsPage'
 import { RostersPage } from './rosters/RostersPage'
 import { StyleGuide } from './styleguide/StyleGuide'
@@ -16,6 +17,8 @@ export function App() {
 export function route(pathname: string) {
   if (pathname === '/style-guide') return <StyleGuide />
   if (pathname === '/news' || pathname === '/news/') return <NewsPage />
+  if (pathname === '/leaders' || pathname === '/leaders/') return <LeadersPage view="skaters" />
+  if (pathname === '/leaders/goalies' || pathname === '/leaders/goalies/') return <LeadersPage view="goalies" />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
   const team = /^\/rosters\/([A-Za-z]{2,4})\/?$/.exec(pathname)
   if (team) return <RostersPage code={team[1]} />

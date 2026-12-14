@@ -75,6 +75,8 @@ describe('tokens.css', () => {
     ['--color-text-on-bar-muted', '--color-bar', 4.5, 'inactive header and tab bar links'],
     ['--color-brand-highlight', '--color-bar', 4.5, 'active tab label on the bar'],
     ['--color-on-brand-highlight', '--color-brand-highlight', 4.5, 'sign-in button text'],
+    ['--color-brand-frost', '--color-bar', 3, 'ice crystal in the logo (non-text 3:1)'],
+    ['--color-brand-snow', '--color-bar', 3, 'snow on the logo (non-text 3:1)'],
   ]
 
   for (const mode of ['light', 'dark'] as const) {

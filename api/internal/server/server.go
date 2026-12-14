@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hkwiseman/pwhfl/api/internal/health"
+	"github.com/hkwiseman/pwhfl/api/internal/leaders"
 	"github.com/hkwiseman/pwhfl/api/internal/news"
 	"github.com/hkwiseman/pwhfl/api/internal/rosters"
 )
@@ -21,6 +22,7 @@ type Deps struct {
 	DB      health.Pinger
 	Rosters rosters.Reader
 	News    news.Lister
+	Leaders leaders.Reader
 	Logger  *slog.Logger
 }
 
@@ -32,5 +34,6 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/teams", rosters.TeamsHandler(d.Rosters, d.Logger))
 	mux.Handle("GET /api/teams/{code}/roster", rosters.RosterHandler(d.Rosters, d.Logger))
 	mux.Handle("GET /api/news", news.Handler(d.News, d.Logger))
+	mux.Handle("GET /api/leaders", leaders.Handler(d.Leaders, d.Logger))
 	return mux
 }
