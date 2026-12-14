@@ -60,8 +60,9 @@ python3 kratos/smoke_test.py "http://$(ip kratos):4433" "http://$(ip mailpit):80
 
 In CI, the required "Sign-in service (Kratos)" job runs it with
 `--no-breach-check`. The live Have I Been Pwned lookup runs in its own job,
-"Breached-password check (live)", which isn't required because it depends on
-an outside service.
+"Breached-password check (live)", with `--require-breach-check`: it fails if
+that service can't be reached, so a green run always means the lookup ran.
+It isn't a required check because it depends on an outside service.
 
 ## Production settings
 
