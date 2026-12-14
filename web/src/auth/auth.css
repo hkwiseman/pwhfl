@@ -78,3 +78,75 @@
   outline: 3px solid var(--color-brand-highlight);
   outline-offset: 2px;
 }
+
+/* ---- Account settings and 2FA ---- */
+.auth-page--wide {
+  max-width: 40rem;
+}
+
+.auth-cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.auth-intro {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.auth-button + .auth-button {
+  margin-top: var(--space-3);
+}
+
+/* The QR code keeps a white quiet zone in dark mode so phones can scan it. */
+.auth-qr {
+  margin: 0 0 var(--space-4);
+}
+
+.auth-qr img {
+  display: block;
+  width: 12rem;
+  height: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.auth-secret,
+.auth-codes {
+  margin: 0 0 var(--space-4);
+}
+
+.auth-secret p,
+.auth-codes p {
+  margin: 0 0 var(--space-2);
+}
+
+.auth-secret code,
+.auth-codes code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.auth-codes ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+a.site-header__avatar {
+  text-decoration: none;
+}
+
+a.site-header__avatar:focus-visible {
+  outline: 3px solid var(--color-brand-highlight);
+  outline-offset: 2px;
+}

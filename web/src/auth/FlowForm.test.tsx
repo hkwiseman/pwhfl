@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { FlowForm, fieldId } from './FlowForm'
-import { parseFlow, type Flow } from './kratos'
+import { inputsOf, parseFlow, type Flow } from './kratos'
 import loginFixture from './fixtures/login.json'
 import loginInvalid from './fixtures/login-invalid.json'
 import registrationFixture from './fixtures/registration.json'
@@ -76,7 +76,7 @@ describe('FlowForm', () => {
     expect(alert).toHaveTextContent("That email and password don't match.")
     expect(alert).toHaveFocus()
     // The email is kept, the password is not.
-    expect(screen.getByLabelText('Email')).toHaveValue(invalid.nodes.find((n) => n.name === 'identifier')?.value)
+    expect(screen.getByLabelText('Email')).toHaveValue(inputsOf(invalid).find((n) => n.name === 'identifier')?.value)
     expect(screen.getByLabelText('Password')).toHaveValue('')
   })
 

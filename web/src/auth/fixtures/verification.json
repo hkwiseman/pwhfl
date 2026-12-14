@@ -1,0 +1,67 @@
+{
+  "id": "4de642a7-3cf3-4474-bc96-0cb4e7251542",
+  "type": "browser",
+  "expires_at": "2026-12-13T22:26:55.025177147Z",
+  "issued_at": "2026-12-13T21:26:55.025177147Z",
+  "request_url": "http://localhost:5173/self-service/verification/browser",
+  "active": "code",
+  "ui": {
+    "action": "http://localhost:5173/auth/self-service/verification?flow=4de642a7-3cf3-4474-bc96-0cb4e7251542",
+    "method": "POST",
+    "nodes": [
+      {
+        "type": "input",
+        "group": "code",
+        "attributes": {
+          "name": "email",
+          "type": "email",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070007,
+            "text": "Email",
+            "type": "info"
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "code",
+        "attributes": {
+          "name": "method",
+          "type": "submit",
+          "value": "code",
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070009,
+            "text": "Continue",
+            "type": "info"
+          }
+        }
+      },
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "csrf_token",
+          "type": "hidden",
+          "value": "test-csrf-token",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {}
+      }
+    ]
+  },
+  "state": "choose_method"
+}

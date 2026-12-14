@@ -24,6 +24,15 @@ function returnTo(search: string): string | null {
   return window.location.origin + value
 }
 
+/** What a page gets to draw a ready flow its own way (the account page). */
+export type FlowView = {
+  flow: Flow
+  /** Changes with each flow Kratos sends; use it in keys to reset forms. */
+  version: number
+  busy: boolean
+  onSubmit: (values: Record<string, string>) => void
+}
+
 /**
  * Runs one Kratos browser flow: starts it (or picks it up from ?flow= after
  * a reload or a redirect from Kratos), shows the form, sends it, and goes
@@ -34,11 +43,18 @@ export function AuthFlowPage({
   title,
   submitLabel,
   footer,
+  render,
+  wide = false,
 }: {
   kind: FlowKind
   title: string
-  submitLabel: string
-  footer: ReactNode
+  /** Label for the main button; may depend on the flow's step. */
+  submitLabel?: string | ((flow: Flow) => string)
+  footer?: ReactNode
+  /** Draws the ready flow instead of the single card. */
+  render?: (view: FlowView) => ReactNode
+  /** A wider page, for the account settings cards. */
+  wide?: boolean
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
@@ -55,6 +71,15 @@ export function AuthFlowPage({
       }
       case 'signed-in':
         browser.go('/')
+        return
+      case 'signed-out': {
+        // Account settings need a signed-in person: sign in, then come back.
+        const back = window.location.pathname
+        browser.go(`/sign-in?return_to=${encodeURIComponent(back)}`)
+        return
+      }
+      case 'redirect':
+        browser.go(result.to)
         return
       case 'restart':
         restart()
@@ -93,7 +118,7 @@ export function AuthFlowPage({
       case 'redirect':
         browser.go(result.to)
         return
-      case 'invalid':
+      case 'flow':
         show({ kind: 'flow', flow: result.flow }, () => void begin())
         return
       case 'signed-in':
@@ -107,15 +132,29 @@ export function AuthFlowPage({
     }
   }
 
+  const onSubmit = (values: Record<string, string>) => void handleSubmit(values)
+  const pageClass = wide ? 'auth-page auth-page--wide' : 'auth-page'
+
+  if (state.kind === 'ready' && render) {
+    return (
+      <div className={pageClass}>
+        <h1>{title}</h1>
+        {render({ flow: state.flow, version: state.version, busy, onSubmit })}
+        {footer && <div className="auth-page__footer">{footer}</div>}
+      </div>
+    )
+  }
+
+  const label = typeof submitLabel === 'function' && state.kind === 'ready' ? submitLabel(state.flow) : submitLabel
   return (
-    <div className="auth-page">
+    <div className={pageClass}>
       <h1>{title}</h1>
       <div className="card">
         <div className="card__body">
           {state.kind === 'loading' && <p role="status">Loading…</p>}
           {state.kind === 'error' && (
             <div role="alert">
-              <p>Sign-in isn&rsquo;t available right now. Please try again in a minute.</p>
+              <p>This page isn&rsquo;t available right now. Please try again in a minute.</p>
               <button type="button" className="btn btn--secondary" onClick={() => void begin()}>
                 Try again
               </button>
@@ -125,14 +164,14 @@ export function AuthFlowPage({
             <FlowForm
               key={state.version}
               flow={state.flow}
-              submitLabel={submitLabel}
+              submitLabel={typeof label === 'string' ? label : 'Continue'}
               busy={busy}
-              onSubmit={(values) => void handleSubmit(values)}
+              onSubmit={onSubmit}
             />
           )}
         </div>
       </div>
-      <div className="auth-page__footer">{footer}</div>
+      {footer && <div className="auth-page__footer">{footer}</div>}
     </div>
   )
 }

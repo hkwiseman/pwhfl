@@ -1,0 +1,10 @@
+{
+  "error": {
+    "id": "browser_location_change_required",
+    "code": 422,
+    "status": "Unprocessable Entity",
+    "reason": "In order to complete this flow please redirect the browser to: http://localhost:5173/auth/self-service/login/browser?aal=aal2",
+    "message": "browser location change required"
+  },
+  "redirect_browser_to": "http://localhost:5173/auth/self-service/login/browser?aal=aal2"
+}

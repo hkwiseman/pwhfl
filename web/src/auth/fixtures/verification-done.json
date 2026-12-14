@@ -1,0 +1,58 @@
+{
+  "id": "f6714b9a-c257-4d11-bd51-aa801fe5b0b9",
+  "type": "browser",
+  "expires_at": "2026-12-13T22:26:53.949235Z",
+  "issued_at": "2026-12-13T21:26:53.949235Z",
+  "request_url": "http://localhost:5173/self-service/registration/browser",
+  "active": "code",
+  "ui": {
+    "action": "http://localhost:5173/",
+    "method": "GET",
+    "nodes": [
+      {
+        "type": "input",
+        "group": "default",
+        "attributes": {
+          "name": "csrf_token",
+          "type": "hidden",
+          "value": "test-csrf-token",
+          "required": true,
+          "disabled": false,
+          "node_type": "input"
+        },
+        "messages": [],
+        "meta": {}
+      },
+      {
+        "type": "a",
+        "group": "code",
+        "attributes": {
+          "href": "http://localhost:5173/",
+          "title": {
+            "id": 1070009,
+            "text": "Continue",
+            "type": "info"
+          },
+          "id": "continue",
+          "node_type": "a"
+        },
+        "messages": [],
+        "meta": {
+          "label": {
+            "id": 1070009,
+            "text": "Continue",
+            "type": "info"
+          }
+        }
+      }
+    ],
+    "messages": [
+      {
+        "id": 1080002,
+        "text": "You successfully verified your email address.",
+        "type": "success"
+      }
+    ]
+  },
+  "state": "passed_challenge"
+}

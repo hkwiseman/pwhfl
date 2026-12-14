@@ -12,12 +12,13 @@
 
 export const AUTH_BASE = '/auth'
 
-export type FlowKind = 'login' | 'registration'
+export type FlowKind = 'login' | 'registration' | 'recovery' | 'verification' | 'settings'
 
 export type UiText = { id: number; text: string; type: 'error' | 'info' | 'success' }
 
-/** One form field or button. Only input nodes are drawn for now. */
+/** One form field or button. */
 export type UiNode = {
+  kind: 'input'
   group: string
   name: string
   inputType: string
@@ -29,12 +30,41 @@ export type UiNode = {
   messages: UiText[]
 }
 
+/** Text to show, such as an authenticator secret or backup codes. */
+export type UiTextNode = {
+  kind: 'text'
+  group: string
+  id: string
+  label?: string
+  text: string
+  /** Each backup code on its own, for backup code lists. */
+  codes: string[]
+}
+
+/** An image Kratos made, such as the authenticator QR code. Always a PNG data URL. */
+export type UiImageNode = { kind: 'img'; group: string; id: string; label?: string; src: string; width?: number; height?: number }
+
+/** A link, such as "Continue" after verifying an email. Always on our site. */
+export type UiLinkNode = { kind: 'a'; group: string; id: string; label: string; href: string }
+
+export type AnyNode = UiNode | UiTextNode | UiImageNode | UiLinkNode
+
 export type Flow = {
   id: string
-  /** Where the form posts: always under /auth/self-service/ on our origin. */
+  /**
+   * Where the form posts: always under /auth/self-service/ on our origin.
+   * Empty for a finished flow that has nothing to send.
+   */
   action: string
+  /** What step the flow is at, such as "sent_email" or "success". */
+  state: string
   messages: UiText[]
-  nodes: UiNode[]
+  nodes: AnyNode[]
+}
+
+/** The form fields and buttons of a flow, without text, images and links. */
+export function inputsOf(flow: Flow): UiNode[] {
+  return flow.nodes.filter((n): n is UiNode => n.kind === 'input')
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -61,18 +91,49 @@ function parseTexts(v: unknown): UiText[] | null {
   return out
 }
 
-/** Returns the node if it is a well-formed input, undefined to skip other node types, null if malformed. */
-function parseNode(v: unknown): UiNode | undefined | null {
+function textOf(v: unknown): string | undefined {
+  return isRecord(v) && typeof v.text === 'string' ? v.text : undefined
+}
+
+function numberOr(v: unknown): number | undefined {
+  return typeof v === 'number' && v > 0 && v < 2000 ? v : undefined
+}
+
+/**
+ * Returns the node if it is well formed, undefined to skip a node type we
+ * don't draw (such as scripts), and null if it is malformed.
+ */
+function parseNode(v: unknown, origin: string): AnyNode | undefined | null {
   if (!isRecord(v) || typeof v.group !== 'string' || !isRecord(v.attributes)) return null
-  if (v.type !== 'input') return undefined
   const a = v.attributes
+  const meta = isRecord(v.meta) ? v.meta : {}
+  const label = textOf(meta.label)
+  const id = typeof a.id === 'string' ? a.id : ''
+  if (v.type === 'text') {
+    const text = isRecord(a.text) ? a.text : null
+    if (!text || typeof text.text !== 'string') return null
+    const ctx = isRecord(text.context) ? text.context : {}
+    const codes = Array.isArray(ctx.secrets) ? ctx.secrets.map(textOf).filter((c): c is string => c !== undefined) : []
+    return { kind: 'text', group: v.group, id, label, text: text.text, codes }
+  }
+  if (v.type === 'img') {
+    // Only a PNG drawn by Kratos itself; never load an image from elsewhere.
+    if (typeof a.src !== 'string' || !a.src.startsWith('data:image/png;base64,')) return null
+    return { kind: 'img', group: v.group, id, label, src: a.src, width: numberOr(a.width), height: numberOr(a.height) }
+  }
+  if (v.type === 'a') {
+    if (typeof a.href !== 'string' || !isSafeRedirect(a.href, origin)) return null
+    const u = new URL(a.href, origin)
+    if (u.origin !== origin) return null
+    return { kind: 'a', group: v.group, id, label: textOf(a.title) ?? label ?? 'Continue', href: u.pathname + u.search + u.hash }
+  }
+  if (v.type !== 'input') return undefined
   if (typeof a.name !== 'string' || typeof a.type !== 'string') return null
   const messages = parseTexts(v.messages)
   if (!messages) return null
-  const meta = isRecord(v.meta) ? v.meta : {}
-  const label = isRecord(meta.label) && typeof meta.label.text === 'string' ? meta.label.text : undefined
   const value = typeof a.value === 'string' || typeof a.value === 'number' ? String(a.value) : ''
   return {
+    kind: 'input',
     group: v.group,
     name: a.name,
     inputType: a.type,
@@ -103,17 +164,24 @@ export function isOwnAuthURL(action: string, origin: string): boolean {
 export function parseFlow(body: unknown, origin: string): Flow | null {
   if (!isRecord(body) || typeof body.id !== 'string' || !isRecord(body.ui)) return null
   const { action, method, nodes } = body.ui
-  if (typeof action !== 'string' || method !== 'POST' || !Array.isArray(nodes)) return null
-  if (!isOwnAuthURL(action, origin)) return null
+  if (typeof action !== 'string' || (method !== 'POST' && method !== 'GET') || !Array.isArray(nodes)) return null
   const messages = parseTexts(body.ui.messages)
   if (!messages) return null
-  const parsed: UiNode[] = []
+  const parsed: AnyNode[] = []
   for (const n of nodes) {
-    const node = parseNode(n)
+    const node = parseNode(n, origin)
     if (node === null) return null
     if (node) parsed.push(node)
   }
-  return { id: body.id, action, messages, nodes: parsed }
+  const state = typeof body.state === 'string' ? body.state : ''
+  if (method === 'GET') {
+    // A finished flow (such as "email verified") is a message and a
+    // "Continue" link, with nothing to send. Keep it only if that's all it is.
+    if (parsed.some((n) => n.kind === 'input' && n.inputType !== 'hidden')) return null
+    return { id: body.id, action: '', state, messages, nodes: parsed }
+  }
+  if (!isOwnAuthURL(action, origin)) return null
+  return { id: body.id, action, state, messages, nodes: parsed }
 }
 
 /** Kratos's error id from an error body, such as "session_already_available". */
@@ -140,6 +208,10 @@ export type FlowResult =
   | { kind: 'flow'; flow: Flow }
   /** Already signed in, so there's nothing to do here. */
   | { kind: 'signed-in' }
+  /** This page needs a signed-in person (account settings). */
+  | { kind: 'signed-out' }
+  /** Kratos needs the browser elsewhere first, such as signing in again. */
+  | { kind: 'redirect'; to: string }
   /** The flow is gone or expired; start a new one. */
   | { kind: 'restart' }
   | { kind: 'error' }
@@ -162,12 +234,21 @@ function jsonRequest(init: RequestInit = {}): RequestInit {
   }
 }
 
+/** A same-site (or Google) redirect Kratos asked for in an error answer, if any. */
+function redirectIn(body: unknown, origin: string): string | undefined {
+  const to = isRecord(body) ? body.redirect_browser_to : undefined
+  return typeof to === 'string' && isSafeRedirect(to, origin) ? to : undefined
+}
+
 function flowResult(status: number, body: unknown, origin: string): FlowResult {
   if (status === 200) {
     const flow = parseFlow(body, origin)
     return flow ? { kind: 'flow', flow } : { kind: 'error' }
   }
   if (errorId(body) === 'session_already_available') return { kind: 'signed-in' }
+  if (status === 401) return { kind: 'signed-out' }
+  const to = redirectIn(body, origin)
+  if (to) return { kind: 'redirect', to }
   if (status === 403 || status === 404 || status === 410) return { kind: 'restart' }
   return { kind: 'error' }
 }
@@ -206,26 +287,41 @@ export async function getFlow(
 export type SubmitResult =
   /** Done. Go to `redirectTo` (our site), or home if Kratos gave none. */
   | { kind: 'done'; redirectTo: string }
-  /** Kratos found problems; show this flow with its messages. */
-  | { kind: 'invalid'; flow: Flow }
+  /**
+   * Show this flow: it has problems to fix, or it moved to its next step
+   * (code sent, settings saved, and so on).
+   */
+  | { kind: 'flow'; flow: Flow }
   /** Kratos needs the browser elsewhere, such as Google's sign-in page. */
   | { kind: 'redirect'; to: string }
   | { kind: 'signed-in' }
   | { kind: 'restart' }
   | { kind: 'error' }
 
+/** A path on our own site, or undefined. */
+function ownPath(url: unknown, origin: string): string | undefined {
+  if (typeof url !== 'string' || !isSafeRedirect(url, origin)) return undefined
+  const u = new URL(url, origin)
+  return u.origin === origin ? u.pathname + u.search + u.hash : undefined
+}
+
+/**
+ * Where to go after signing in or up. A new account first goes to the
+ * page that asks for the code Kratos just emailed; otherwise Kratos's
+ * redirect (the return_to), or home.
+ */
 function doneRedirect(body: unknown, origin: string): string {
-  if (isRecord(body) && Array.isArray(body.continue_with)) {
-    for (const c of body.continue_with) {
-      if (isRecord(c) && c.action === 'redirect_browser_to' && typeof c.redirect_browser_to === 'string') {
-        if (isSafeRedirect(c.redirect_browser_to, origin)) {
-          const u = new URL(c.redirect_browser_to, origin)
-          if (u.origin === origin) return u.pathname + u.search + u.hash
-        }
-      }
+  if (!isRecord(body) || !Array.isArray(body.continue_with)) return '/'
+  let redirect: string | undefined
+  for (const c of body.continue_with) {
+    if (!isRecord(c)) continue
+    if (c.action === 'show_verification_ui' && isRecord(c.flow)) {
+      const verify = ownPath(c.flow.url, origin)
+      if (verify) return verify
     }
+    if (c.action === 'redirect_browser_to') redirect ??= ownPath(c.redirect_browser_to, origin)
   }
-  return '/'
+  return redirect ?? '/'
 }
 
 /** Sends the form. `values` holds every field, including csrf_token and method. */
@@ -244,19 +340,27 @@ export async function submitFlow(
   }
   const body = await readJSON(res)
   switch (res.status) {
-    case 200:
-      return { kind: 'done', redirectTo: doneRedirect(body, origin) }
+    case 200: {
+      // Sign-in and sign-up answer with a session when done; the other
+      // flows answer with the flow at its next step.
+      const next = parseFlow(body, origin)
+      return next ? { kind: 'flow', flow: next } : { kind: 'done', redirectTo: doneRedirect(body, origin) }
+    }
     case 400: {
       if (errorId(body) === 'session_already_available') return { kind: 'signed-in' }
       const next = parseFlow(body, origin)
-      return next ? { kind: 'invalid', flow: next } : { kind: 'error' }
+      return next ? { kind: 'flow', flow: next } : { kind: 'error' }
     }
     case 422: {
-      const to = isRecord(body) ? body.redirect_browser_to : undefined
-      if (typeof to === 'string' && isSafeRedirect(to, origin)) return { kind: 'redirect', to }
-      return { kind: 'error' }
+      const to = redirectIn(body, origin)
+      return to ? { kind: 'redirect', to } : { kind: 'error' }
     }
-    case 403: // CSRF problem: the cookie and form no longer match
+    case 403: {
+      // Changing a password or 2FA needs a recent sign-in; Kratos says
+      // where to go. Otherwise a CSRF problem: start a fresh form.
+      const to = redirectIn(body, origin)
+      return to ? { kind: 'redirect', to } : { kind: 'restart' }
+    }
     case 404:
     case 410: // flow expired
       return { kind: 'restart' }

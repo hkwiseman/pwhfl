@@ -47,10 +47,10 @@ export function HeaderAccount() {
   const { email } = state.session
   return (
     <div className="site-header__account">
-      <span className="site-header__avatar" title={email} aria-hidden="true">
-        {(email.charAt(0) || '?').toUpperCase()}
-      </span>
-      <span className="visually-hidden">Signed in as {email}</span>
+      <a className="site-header__avatar" href="/account" title={`Account settings for ${email}`}>
+        <span aria-hidden="true">{(email.charAt(0) || '?').toUpperCase()}</span>
+        <span className="visually-hidden">Account settings (signed in as {email})</span>
+      </a>
       <button type="button" className="site-header__signout" onClick={() => void signOut()} disabled={leaving}>
         Sign out
       </button>

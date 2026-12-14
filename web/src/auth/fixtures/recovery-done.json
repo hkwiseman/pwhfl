@@ -1,0 +1,10 @@
+{
+  "error": {
+    "id": "browser_location_change_required",
+    "code": 422,
+    "status": "Unprocessable Entity",
+    "reason": "In order to complete this flow please redirect the browser to: http://localhost:5173/account?flow=0992ac58-c343-42a3-a595-d5aa0352a327",
+    "message": "browser location change required"
+  },
+  "redirect_browser_to": "http://localhost:5173/account?flow=0992ac58-c343-42a3-a595-d5aa0352a327"
+}
