@@ -3,6 +3,7 @@
 
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
+import { LeadersPage } from './leaders/LeadersPage'
 import { RostersPage } from './rosters/RostersPage'
 import { SchedulePage } from './scores/SchedulePage'
 import { StandingsPage } from './scores/StandingsPage'
@@ -16,6 +17,8 @@ export function App() {
 /** Picks the page for a URL path. Each page is a full page load for now. */
 export function route(pathname: string, search = '') {
   if (pathname === '/style-guide') return <StyleGuide />
+  if (pathname === '/leaders' || pathname === '/leaders/') return <LeadersPage view="skaters" />
+  if (pathname === '/leaders/goalies' || pathname === '/leaders/goalies/') return <LeadersPage view="goalies" />
   if (pathname === '/scores' || pathname === '/scores/') return <SchedulePage search={search} />
   if (pathname === '/scores/standings' || pathname === '/scores/standings/') return <StandingsPage search={search} />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
