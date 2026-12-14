@@ -256,6 +256,28 @@ game center view and is approximate.
 The tables hold raw counts only, so fantasy points can be worked out from
 them under any scoring settings.
 
+### Importing a season's schedule
+
+The schedule lists every game of a season, played or not, with the score
+of finished games. It needs that season's rosters first, and takes one
+request, so it is cheap to re-run whenever results come in:
+
+```sh
+docker compose run --build --rm api import-schedule -season 11
+```
+
+Start times come from the feed's `GameDateISO8601`, which has the right UTC
+offset (its `date_time_played` is local time wrongly marked as UTC). If the
+feed stops listing games that are already saved, the import saves nothing
+and lists them, since a partial response is likelier than real
+cancellations. If they really were cancelled, run it again with exactly
+those game IDs, for example `-allow-drops 400,401`. If the feed then leaves
+out any other game, it stops again.
+
+| Table            | One row per                                                      |
+| ---------------- | ---------------------------------------------------------------- |
+| `schedule_games` | game on the schedule: start, teams, score, status, OT/SO, venue  |
+
 Database code lives in `api/internal/store` as plain SQL run through pgx.
 `api/internal/importer` sits between the feed and the store: it converts
 and checks the feed's data (for example, it parses heights written as
