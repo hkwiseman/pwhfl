@@ -16,6 +16,16 @@ import { detailLine, goalieCard, LAST_SEASON, savePercentage, skaterCard } from 
 
 export type LeadersView = 'skaters' | 'goalies'
 
+const paths: Record<LeadersView, string> = { skaters: '/leaders', goalies: '/leaders/goalies' }
+
+/** The leaders view a URL path shows, or null if it isn't a leaders page. */
+export function leadersView(pathname: string): LeadersView | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  if (path === paths.skaters) return 'skaters'
+  if (path === paths.goalies) return 'goalies'
+  return null
+}
+
 const count = (label: string, title: string, key: string, value: (p: ApiSkaterLeader) => number, wide = true): Column<ApiSkaterLeader> => ({
   key,
   label,
@@ -68,12 +78,35 @@ const goalieColumns: Column<ApiGoalieLeader>[] = [
 
 /**
  * /leaders and /leaders/goalies: last season's fantasy points leaders
- * under the standard scoring, most points first.
+ * under the standard scoring, most points first. One response holds both
+ * lists, so the Skaters and Goalies pills swap the table in place and
+ * update the URL; Back and Forward switch views the same way.
  */
-export function LeadersPage({ view }: { view: LeadersView }) {
+export function LeadersPage({ view: initialView }: { view: LeadersView }) {
   const leaders = useLoad<LeadersBody>((signal) => fetchLeaders(LAST_SEASON.id, signal), String(LAST_SEASON.id))
   const [selected, setSelected] = useState<PlayerCardData | null>(null)
+  const [view, setView] = useState(initialView)
   const skaters = view === 'skaters'
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = leadersView(window.location.pathname)
+      if (next) {
+        setSelected(null)
+        setView(next)
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const select = (href: string) => {
+    const next = leadersView(href)
+    if (!next || next === view) return
+    window.history.pushState(null, '', href)
+    setSelected(null)
+    setView(next)
+  }
 
   useEffect(() => {
     document.title = `${skaters ? 'Skater' : 'Goalie'} leaders · PWHL Fantasy`
@@ -86,11 +119,12 @@ export function LeadersPage({ view }: { view: LeadersView }) {
       <p className="page-intro">{LAST_SEASON.label} regular season, standard scoring.</p>
       <PillNav
         label="Leaders"
-        current={skaters ? '/leaders' : '/leaders/goalies'}
+        current={paths[view]}
         items={[
-          { label: 'Skaters', href: '/leaders' },
-          { label: 'Goalies', href: '/leaders/goalies' },
+          { label: 'Skaters', href: paths.skaters },
+          { label: 'Goalies', href: paths.goalies },
         ]}
+        onSelect={select}
       />
       {leaders.kind !== 'ok' && leaders.kind !== 'loading' && <Status load={leaders} what={`the ${LAST_SEASON.label} leaders`} />}
       {leaders.kind === 'loading' && <p role="status" className="visually-hidden">Loading the leaders…</p>}

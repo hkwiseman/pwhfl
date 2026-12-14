@@ -1,10 +1,10 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { route } from '../App'
-import { LeadersPage } from './LeadersPage'
+import { LeadersPage, leadersView } from './LeadersPage'
 
 const skater = (id: number, first: string, last: string, position: string, teams: string[], fp: number, gp = 30) => ({
   id, firstName: first, lastName: last, position, teams,
@@ -31,7 +31,10 @@ function mockApi(status = 200, payload: unknown = body) {
   return fetchFn
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
+})
 
 const names = (table: HTMLElement) =>
   within(table)
@@ -43,7 +46,10 @@ describe('route', () => {
     expect(route('/leaders').props).toEqual({ view: 'skaters' })
     expect(route('/leaders/').props).toEqual({ view: 'skaters' })
     expect(route('/leaders/goalies').props).toEqual({ view: 'goalies' })
+    expect(route('/leaders/goalies/').props).toEqual({ view: 'goalies' })
     expect(route('/leaders/other').type).not.toBe(LeadersPage)
+    expect(leadersView('/leaders//')).toBeNull()
+    expect(leadersView('/')).toBeNull()
   })
 })
 
@@ -111,5 +117,53 @@ describe('LeadersPage', () => {
     mockApi(404, { error: 'no games have been imported for that season' })
     render(<LeadersPage view="skaters" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t find the 2025–26 leaders.')
+  })
+
+  it('switches to goalies in place, without loading the page again', async () => {
+    const fetchFn = mockApi()
+    window.history.replaceState(null, '', '/leaders')
+    render(<LeadersPage view="skaters" />)
+    await screen.findByText('Kelly Pannek')
+
+    const goalies = screen.getByRole('link', { name: 'Goalies' })
+    // fireEvent returns false when the click's default (following the link) was prevented.
+    expect(fireEvent.click(goalies)).toBe(false)
+    const table = screen.getByRole('table', { name: /goalies by fantasy points/ })
+    expect(names(table)).toEqual(['Aerin Frankel', 'Ann-Renée Desbiens'])
+    expect(window.location.pathname).toBe('/leaders/goalies')
+    expect(goalies).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Skaters' })).not.toHaveAttribute('aria-current')
+    expect(document.title).toBe('Goalie leaders · PWHL Fantasy')
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows Back and Forward between the views', async () => {
+    mockApi()
+    window.history.replaceState(null, '', '/leaders')
+    render(<LeadersPage view="skaters" />)
+    await screen.findByText('Kelly Pannek')
+    fireEvent.click(screen.getByRole('link', { name: 'Goalies' }))
+    expect(screen.getByRole('table', { name: /goalies/ })).toBeInTheDocument()
+
+    // What the browser does on Back: change the URL, then fire popstate.
+    window.history.replaceState(null, '', '/leaders')
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.getByRole('table', { name: /skaters/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Skaters' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('leaves modified clicks to the browser, for new tabs', async () => {
+    mockApi()
+    window.history.replaceState(null, '', '/leaders')
+    render(<LeadersPage view="skaters" />)
+    await screen.findByText('Kelly Pannek')
+    const goalies = screen.getByRole('link', { name: 'Goalies' })
+    expect(fireEvent.click(goalies, { ctrlKey: true })).toBe(true)
+    expect(fireEvent.click(goalies, { metaKey: true })).toBe(true)
+    expect(fireEvent.click(goalies, { button: 1 })).toBe(true)
+    expect(window.location.pathname).toBe('/leaders')
+    expect(screen.getByRole('table', { name: /skaters/ })).toBeInTheDocument()
   })
 })
