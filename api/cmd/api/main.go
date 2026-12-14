@@ -12,6 +12,7 @@
 //	api import-rosters -season 11   # load teams, players and coaches from the feed
 //	api import-games -season 8      # load every final game's box score (rosters first)
 //	api verify-games -season 8      # compare the saved games with the feed's season totals
+//	api import-schedule -season 11  # load every game on the schedule, played or not (rosters first)
 //	api fetch-news                  # read every enabled news feed once
 //	api news-sources                # list news sources and their status
 //	api enable-source -slug pwhl -permission "who agreed, when" [-teasers]
@@ -32,6 +33,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -63,6 +66,8 @@ func main() {
 		err = importGames(ctx, logger, os.Args[2:])
 	case os.Args[1] == "verify-games":
 		err = verifyGames(ctx, logger, os.Args[2:])
+	case os.Args[1] == "import-schedule":
+		err = importSchedule(ctx, logger, os.Args[2:])
 	case os.Args[1] == "fetch-news":
 		err = fetchNews(ctx, logger, os.Args[2:])
 	case os.Args[1] == "news-sources":
@@ -72,6 +77,7 @@ func main() {
 	case os.Args[1] == "disable-source":
 		err = disableSource(ctx, logger, os.Args[2:])
 	default:
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news)", os.Args[1])
 		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, fetch-news, news-sources, enable-source, disable-source)", os.Args[1])
 	}
 	stop()
@@ -226,6 +232,71 @@ func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
 	return nil
+}
+
+// importSchedule loads every game on one season's schedule, played or
+// not. The season's rosters must be imported first. Safe to re-run.
+func importSchedule(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("import-schedule", flag.ContinueOnError)
+	season := flags.Int("season", 0, "feed season ID, for example 11 for the 2026-27 regular season")
+	allowDrops := flags.String("allow-drops", "",
+		"comma-separated game IDs that may be removed (the ones a refused run listed); any other missing game still stops the import")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	drops, err := parseIDs(*allowDrops)
+	if *season <= 0 || flags.NArg() > 0 || err != nil {
+		return errors.New("usage: api import-schedule -season ID [-allow-drops ID,ID,...]")
+	}
+
+	cfg, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	client, err := feed.New(feed.Config{BaseURL: cfg.FeedURL, Key: cfg.FeedKey, Logger: logger})
+	if err != nil {
+		return fmt.Errorf("PWHL_FEED_URL and PWHL_FEED_KEY must be set to import: %w", err)
+	}
+	sum, err := importer.Schedule(ctx, client, store.New(pool), *season, drops)
+	if err != nil {
+		// Nothing was saved, so the changes are only what this run found.
+		for _, id := range sum.Changes.Dropped {
+			logger.Warn("not saved: game no longer on the schedule", "game_id", id)
+		}
+		if errors.Is(err, store.ErrScheduleDrops) {
+			logger.Error("nothing was saved; if the games listed above really were cancelled, run again with -allow-drops and exactly those IDs")
+		}
+		return fmt.Errorf("importing season %d schedule: %w", *season, err)
+	}
+	for _, id := range sum.Changes.Dropped {
+		logger.Info("removed game no longer on the schedule", "game_id", id)
+	}
+	for _, id := range sum.Changes.Moved {
+		logger.Info("saved new start time", "game_id", id)
+	}
+	logger.Info("imported schedule", "season", *season, "games", sum.Games, "final", sum.Final,
+		"added", len(sum.Changes.Added), "dropped", len(sum.Changes.Dropped),
+		"new_finals", len(sum.Changes.NewFinals), "moved", len(sum.Changes.Moved))
+	return nil
+}
+
+// parseIDs reads a comma-separated list of positive game IDs ("" is none).
+func parseIDs(s string) ([]int, error) {
+	var ids []int
+	for part := range strings.SplitSeq(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		id, err := strconv.Atoi(part)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("%q is not a game ID", part)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 // maxAddedToList keeps a season's first import (where everyone is new)
