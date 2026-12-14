@@ -1,7 +1,7 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { route, seasonParam } from '../App'
 import { PlayerPage } from './PlayerPage'
@@ -87,6 +87,25 @@ describe('PlayerPage', () => {
       ['Apr 21', 'vs NY', 'L 0–1 OT', 'OTL', '9.6'],
     ])
     expect(screen.getByText('Catches')).toBeInTheDocument()
+  })
+
+  it('lets phones show every game log column', async () => {
+    mockApi(kirkProfile)
+    const { container } = render(<PlayerPage id={211} />)
+    const toggle = await screen.findByRole('button', { name: 'Show all columns' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(container.querySelector('.game-log--all')).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(container.querySelector('.game-log--all')).not.toBeNull()
+  })
+
+  it('says catches for a goalie with no roster spot or hand', async () => {
+    mockApi({ ...kirkProfile, player: { ...kirkProfile.player, roster: null, catches: null } })
+    render(<PlayerPage id={211} />)
+    await screen.findByRole('table', { name: /games in goal/ })
+    expect(screen.getByText('Catches')).toBeInTheDocument()
+    expect(screen.queryByText('Shoots')).toBeNull()
   })
 
   it('offers each season she played', async () => {

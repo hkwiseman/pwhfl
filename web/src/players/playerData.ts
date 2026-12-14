@@ -81,9 +81,13 @@ export function subtitle(p: ApiProfilePlayer): string {
   return `${r.jersey === '' ? '' : `#${r.jersey} · `}${positionName(r.position)} · ${r.teamName}`
 }
 
-/** Age, height, shoots or catches and birthdate, spelled out when missing. */
-export function bio(p: ApiProfilePlayer, today: Date): { label: string; value: string }[] {
-  const goalie = p.roster?.position === 'G' || (p.catches !== null && p.shoots === null)
+/**
+ * Age, height, shoots or catches and birthdate, spelled out when missing.
+ * playsGoal says she has only goalie games in the season shown; it covers a
+ * goalie with no roster spot and no hand on record.
+ */
+export function bio(p: ApiProfilePlayer, today: Date, playsGoal = false): { label: string; value: string }[] {
+  const goalie = p.roster?.position === 'G' || (p.catches !== null && p.shoots === null) || playsGoal
   return [
     { label: 'Age', value: p.birthdate ? String(ageOn(p.birthdate, today)) : 'Not listed' },
     { label: 'Height', value: p.heightIn === null ? 'Not listed' : feetInches(p.heightIn) },

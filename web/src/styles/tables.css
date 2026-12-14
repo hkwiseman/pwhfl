@@ -105,7 +105,8 @@
 
 /*
  * Phones: columns marked "wide" move into the player card. Only use
- * wide-only in a table whose rows open a card that shows those values.
+ * wide-only in a table whose rows open a card that shows those values,
+ * or that has a toggle to show them (the player page game log).
  */
 @media (max-width: 47.99rem) {
   .wide-only {

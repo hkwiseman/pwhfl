@@ -66,6 +66,11 @@ describe('player details', () => {
   it('says catches for a goalie', () => {
     expect(bio(kirkProfile.player, today)[2]).toEqual({ label: 'Catches', value: 'Left' })
   })
+  it('says catches for a goalie known only from her games', () => {
+    const p = { ...kirkProfile.player, roster: null, catches: null, shoots: null }
+    expect(bio(p, today)[2]).toEqual({ label: 'Shoots', value: 'Not listed' })
+    expect(bio(p, today, true)[2]).toEqual({ label: 'Catches', value: 'Not listed' })
+  })
   it('spells out missing details', () => {
     const p = { ...foxProfile.player, birthdate: null, heightIn: null, shoots: null }
     expect(bio(p, today).map((i) => i.value)).toEqual(['Not listed', 'Not listed', 'Not listed', 'Not listed'])

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 import './players.css'
-import { useEffect } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fetchPlayer, type ApiGoalieGame, type ApiSkaterGame, type PlayerBody } from '../api/players'
 import { goalieCard, skaterCard } from '../leaders/leaderData'
 import { Card } from '../ui/Card'
@@ -127,7 +127,7 @@ function Profile({ body }: { body: PlayerBody }) {
       </header>
 
       <dl className="player-bio">
-        {bio(player, new Date()).map((item) => (
+        {bio(player, new Date(), !!goalie && !skater).map((item) => (
           <div key={item.label}>
             <dt>{item.label}</dt>
             <dd>{item.value}</dd>
@@ -157,7 +157,7 @@ function Profile({ body }: { body: PlayerBody }) {
           {skater && <Highlights title={`${label} fantasy`} card={skaterCard(skater.totals)} />}
           {goalie && <Highlights title={`${label} goalie fantasy`} card={goalieCard(goalie.totals)} />}
           {skater && (
-            <Card title="Game log">
+            <GameLog title="Game log">
               <StatTable
                 caption={`${fullName(player)}'s ${label} games with fantasy points, oldest first. Column headers sort the table.`}
                 columns={skaterColumns}
@@ -166,10 +166,10 @@ function Profile({ body }: { body: PlayerBody }) {
                 rowHeaderLabel="Date"
                 rowHeader={(g) => <GameDate startAt={g.startAt} />}
               />
-            </Card>
+            </GameLog>
           )}
           {goalie && (
-            <Card title={skater ? 'Goalie game log' : 'Game log'}>
+            <GameLog title={skater ? 'Goalie game log' : 'Game log'}>
               <StatTable
                 caption={`${fullName(player)}'s ${label} games in goal with fantasy points, oldest first. Column headers sort the table.`}
                 columns={goalieColumns}
@@ -178,13 +178,29 @@ function Profile({ body }: { body: PlayerBody }) {
                 rowHeaderLabel="Date"
                 rowHeader={(g) => <GameDate startAt={g.startAt} />}
               />
-            </Card>
+            </GameLog>
           )}
           {skater && <SeasonStats title={`${label} stats`} card={skaterCard(skater.totals)} />}
           {goalie && <SeasonStats title={`${label} goalie stats`} card={goalieCard(goalie.totals)} />}
         </>
       )}
     </>
+  )
+}
+
+/**
+ * A game log card. Phones show a few columns; game rows open no card, so a
+ * toggle shows the rest (the table then scrolls sideways).
+ */
+function GameLog({ title, children }: { title: string; children: ReactNode }) {
+  const [all, setAll] = useState(false)
+  return (
+    <Card title={title}>
+      <button type="button" className="btn btn--secondary game-log__toggle" aria-pressed={all} onClick={() => setAll(!all)}>
+        Show all columns
+      </button>
+      <div className={all ? 'game-log game-log--all' : 'game-log'}>{children}</div>
+    </Card>
   )
 }
 

@@ -83,3 +83,21 @@
   margin: 0;
   color: var(--color-text-muted);
 }
+
+/* Phones: a toggle shows the game log columns that are hidden by default. */
+.game-log__toggle {
+  margin-bottom: var(--space-3);
+}
+
+/* .btn sets display, so match its weight plus one class. */
+@media (min-width: 768px) {
+  .btn.game-log__toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .game-log--all .wide-only {
+    display: table-cell;
+  }
+}
