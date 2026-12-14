@@ -4,6 +4,7 @@
 import { AuthErrorPage, SignInPage, SignUpPage } from './auth/pages'
 import { HealthStatus } from './components/HealthStatus'
 import { Layout } from './layout/Layout'
+import { LeadersPage } from './leaders/LeadersPage'
 import { RostersPage } from './rosters/RostersPage'
 import { StyleGuide } from './styleguide/StyleGuide'
 
@@ -18,6 +19,8 @@ export function route(pathname: string) {
   if (pathname === '/sign-in') return <SignInPage />
   if (pathname === '/sign-up') return <SignUpPage />
   if (pathname === '/auth-error') return <AuthErrorPage />
+  if (pathname === '/leaders' || pathname === '/leaders/') return <LeadersPage view="skaters" />
+  if (pathname === '/leaders/goalies' || pathname === '/leaders/goalies/') return <LeadersPage view="goalies" />
   if (pathname === '/rosters' || pathname === '/rosters/') return <RostersPage />
   const team = /^\/rosters\/([A-Za-z]{2,4})\/?$/.exec(pathname)
   if (team) return <RostersPage code={team[1]} />
