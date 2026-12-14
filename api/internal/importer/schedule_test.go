@@ -222,6 +222,88 @@ func TestScheduleImportRefusesAnotherSeasonsGame(t *testing.T) {
 	}
 }
 
+// Imports of different seasons take different locks, so another season can
+// save a shared ID after this import's up-front check. The write itself must
+// still refuse to move that game.
+func TestScheduleImportRefusesGameSavedByAnotherSeasonMidImport(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	st := store.New(pool)
+	old, _ := savedSeasonFeed(t, "s8")
+	cur, _ := savedSeasonFeed(t, "s11")
+	for _, c := range []struct {
+		id     int
+		client *feed.Client
+	}{{8, old}, {11, cur}} {
+		if _, err := Rosters(ctx, c.client, st, c.id, Options{}, quietLogger()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	full, err := cur.Schedule(ctx, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := full[0]
+	extra.ID = 900
+
+	// Season 8 saves game 900 in a transaction that is still open, so the
+	// season-11 import's check can't see it yet.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO schedule_games (id, season_id, start_at, time_tbd, home_team_id, visitor_team_id,
+			home_goals, visitor_goals, status, status_text, started, final, overtime, shootout, game_type, venue)
+		VALUES (900, 8, '2025-11-21 19:00Z', false, 1, 2, 0, 0, 1, '7:00 pm EST', false, false, false, false, '', '')`); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := Schedule(ctx, editedFeed(append(full, extra)), st, 11, nil)
+		done <- err
+	}()
+	// Wait until the import is blocked on game 900's uncommitted row.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO schedule_games%' AND pid <> pg_backend_pid())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("import finished before season 8 committed: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("import never reached game 900")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-done; !errors.Is(err, store.ErrOtherSeasonGame) {
+		t.Fatalf("error = %v, want ErrOtherSeasonGame", err)
+	}
+	var season int
+	if err := pool.QueryRow(ctx, `SELECT season_id FROM schedule_games WHERE id = 900`).Scan(&season); err != nil || season != 8 {
+		t.Errorf("game 900 season = %d (%v), want 8", season, err)
+	}
+	var saved int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schedule_games WHERE season_id = 11`).Scan(&saved); err != nil || saved != 0 {
+		t.Errorf("season 11 saved %d games (%v), want 0 after rollback", saved, err)
+	}
+}
+
 func TestBuildScheduleGameRejectsBadEntries(t *testing.T) {
 	good := feed.ScheduledGame{
 		ID: 1, SeasonID: 11, Start: time.Date(2026, 12, 12, 19, 0, 0, 0, time.UTC),

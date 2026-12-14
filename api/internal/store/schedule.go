@@ -193,23 +193,31 @@ func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games 
 			}
 		}
 		for _, g := range games {
-			if _, err := tx.Exec(ctx, `
+			// The WHERE keeps another season's row untouched even when that
+			// season's import committed it after the check above (the locks
+			// are per season). Zero rows then means the ID belongs elsewhere.
+			tag, err := tx.Exec(ctx, `
 				INSERT INTO schedule_games (id, season_id, start_at, time_tbd, home_team_id, visitor_team_id,
 					home_goals, visitor_goals, status, status_text, started, final, overtime, shootout,
 					game_type, venue)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 				ON CONFLICT (id) DO UPDATE SET
-					season_id = EXCLUDED.season_id, start_at = EXCLUDED.start_at, time_tbd = EXCLUDED.time_tbd,
+					start_at = EXCLUDED.start_at, time_tbd = EXCLUDED.time_tbd,
 					home_team_id = EXCLUDED.home_team_id, visitor_team_id = EXCLUDED.visitor_team_id,
 					home_goals = EXCLUDED.home_goals, visitor_goals = EXCLUDED.visitor_goals,
 					status = EXCLUDED.status, status_text = EXCLUDED.status_text,
 					started = EXCLUDED.started, final = EXCLUDED.final,
 					overtime = EXCLUDED.overtime, shootout = EXCLUDED.shootout,
-					game_type = EXCLUDED.game_type, venue = EXCLUDED.venue, imported_at = now()`,
+					game_type = EXCLUDED.game_type, venue = EXCLUDED.venue, imported_at = now()
+				WHERE schedule_games.season_id = EXCLUDED.season_id`,
 				g.ID, g.SeasonID, g.StartAt, g.TimeTBD, g.HomeTeamID, g.VisitorTeamID,
 				g.HomeGoals, g.VisitorGoals, g.Status, g.StatusText, g.Started, g.Final, g.Overtime, g.Shootout,
-				g.GameType, g.Venue); err != nil {
+				g.GameType, g.Venue)
+			if err != nil {
 				return fmt.Errorf("saving schedule game %d: %w", g.ID, err)
+			}
+			if tag.RowsAffected() == 0 {
+				return fmt.Errorf("%w: game %d was saved under another season during this import", ErrOtherSeasonGame, g.ID)
 			}
 		}
 		return nil
