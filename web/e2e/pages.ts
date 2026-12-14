@@ -89,6 +89,18 @@ export const PAGES: PageCase[] = [
     },
   },
   {
+    name: 'news videos',
+    path: '/news/videos',
+    ready: async (page) => {
+      await heading(page, 'News')
+      await expect(page.getByRole('button', { name: /Play video: Postgame press conference/ })).toBeVisible()
+      // Wait for both thumbnails so the screenshot never catches one half-loaded.
+      for (const img of await page.locator('.video__thumb').all()) {
+        await expect(img).toHaveJSProperty('complete', true)
+      }
+    },
+  },
+  {
     name: 'style guide',
     path: '/style-guide',
     ready: (page) => heading(page, /style guide/i),
