@@ -228,24 +228,85 @@ func (st *Store) ReplaceSeasonSchedule(ctx context.Context, seasonID int, games 
 // SeasonSchedule returns a season's saved schedule in start order (ties by
 // game ID).
 func (st *Store) SeasonSchedule(ctx context.Context, seasonID int) ([]ScheduleGame, error) {
-	rows, err := st.pool.Query(ctx, `
+	games, err := scheduleGames(ctx, st.pool, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("reading season %d schedule: %w", seasonID, err)
+	}
+	return games, nil
+}
+
+func scheduleGames(ctx context.Context, q querier, seasonID int) ([]ScheduleGame, error) {
+	rows, err := q.Query(ctx, `
 		SELECT id, season_id, start_at, time_tbd, home_team_id, visitor_team_id,
 		       home_goals, visitor_goals, status, status_text, started, final, overtime, shootout,
 		       game_type, venue
 		FROM schedule_games WHERE season_id = $1
 		ORDER BY start_at, id`, seasonID)
 	if err != nil {
-		return nil, fmt.Errorf("reading season %d schedule: %w", seasonID, err)
+		return nil, err
 	}
-	games, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ScheduleGame, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ScheduleGame, error) {
 		var g ScheduleGame
 		err := r.Scan(&g.ID, &g.SeasonID, &g.StartAt, &g.TimeTBD, &g.HomeTeamID, &g.VisitorTeamID,
 			&g.HomeGoals, &g.VisitorGoals, &g.Status, &g.StatusText, &g.Started, &g.Final, &g.Overtime, &g.Shootout,
 			&g.GameType, &g.Venue)
 		return g, err
 	})
+}
+
+// ScheduleView is a season's schedule with every team it needs, read
+// together so that a result and its teams' conferences always match.
+type ScheduleView struct {
+	// Teams are the season's teams, sorted by name, plus any team that
+	// has a saved game but was later dropped from the season by a roster
+	// correction (with Conference ""), so no saved result goes missing.
+	Teams []Team
+	Games []ScheduleGame // in start order, ties by game ID
+}
+
+// SeasonScheduleView reads a season's teams and schedule from one
+// database snapshot.
+func (st *Store) SeasonScheduleView(ctx context.Context, seasonID int) (ScheduleView, error) {
+	var v ScheduleView
+	err := pgx.BeginTxFunc(ctx, st.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT t.id, t.code, t.name, t.city, t.nickname, coalesce(s.conference, '')
+			FROM teams t
+			LEFT JOIN season_teams s ON s.team_id = t.id AND s.season_id = $1
+			WHERE s.team_id IS NOT NULL
+			   OR t.id IN (SELECT home_team_id FROM schedule_games WHERE season_id = $1
+			               UNION SELECT visitor_team_id FROM schedule_games WHERE season_id = $1)
+			ORDER BY t.name, t.id`, seasonID)
+		if err != nil {
+			return err
+		}
+		v.Teams, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Team, error) {
+			var t Team
+			err := r.Scan(&t.ID, &t.Code, &t.Name, &t.City, &t.Nickname, &t.Conference)
+			return t, err
+		})
+		if err != nil {
+			return err
+		}
+		v.Games, err = scheduleGames(ctx, tx, seasonID)
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("reading season %d schedule: %w", seasonID, err)
+		return ScheduleView{}, fmt.Errorf("reading season %d schedule: %w", seasonID, err)
 	}
-	return games, nil
+	return v, nil
+}
+
+// LatestScheduleSeason returns the newest season with a saved schedule,
+// or ErrNotFound when there is none. A season whose rosters are imported
+// but whose schedule isn't yet doesn't count.
+func (st *Store) LatestScheduleSeason(ctx context.Context) (int, error) {
+	var season *int
+	if err := st.pool.QueryRow(ctx, `SELECT max(season_id) FROM schedule_games`).Scan(&season); err != nil {
+		return 0, fmt.Errorf("finding latest schedule season: %w", err)
+	}
+	if season == nil {
+		return 0, ErrNotFound
+	}
+	return *season, nil
 }

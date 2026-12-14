@@ -14,16 +14,18 @@ import (
 	"github.com/hkwiseman/pwhfl/api/internal/leaders"
 	"github.com/hkwiseman/pwhfl/api/internal/players"
 	"github.com/hkwiseman/pwhfl/api/internal/rosters"
+	"github.com/hkwiseman/pwhfl/api/internal/schedule"
 )
 
 // Deps holds everything the routes need. New dependencies (stores, feed
 // clients) get added here as later tickets need them.
 type Deps struct {
-	DB      health.Pinger
-	Rosters rosters.Reader
-	Leaders leaders.Reader
-	Players players.Reader
-	Logger  *slog.Logger
+	DB       health.Pinger
+	Rosters  rosters.Reader
+	Leaders  leaders.Reader
+	Players  players.Reader
+	Schedule schedule.Reader
+	Logger   *slog.Logger
 }
 
 // NewRouter returns the API's routes. It uses the standard library's
@@ -35,5 +37,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/teams/{code}/roster", rosters.RosterHandler(d.Rosters, d.Logger))
 	mux.Handle("GET /api/leaders", leaders.Handler(d.Leaders, d.Logger))
 	mux.Handle("GET /api/players/{id}", players.Handler(d.Players, d.Logger))
+	mux.Handle("GET /api/schedule", schedule.ScheduleHandler(d.Schedule, d.Logger))
+	mux.Handle("GET /api/standings", schedule.StandingsHandler(d.Schedule, d.Logger))
 	return mux
 }
