@@ -17,6 +17,11 @@
 //	api enable-source -slug pwhl -permission "who agreed, when" [-teasers]
 //	api disable-source -slug pwhl   # stop showing a source at once
 //	api add-youtube-source -slug pwhl-youtube -name "PWHL" -channel UC... -home https://www.youtube.com/@...
+//
+// For a past season with mid-season moves, run import-rosters, then
+// import-games, then import-rosters again: players the feed lists on two
+// teams are left off until their games are saved, then placed on the team
+// of their last game (see importer.Placement).
 package main
 
 import (
@@ -209,13 +214,17 @@ func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		logger.Info("ice time differs", "player_id", m.PlayerID, "name", m.Name,
 			"ours_s", m.Ours, "feed_s", m.Feed, "diff_s", m.Ours-m.Feed)
 	}
+	for _, m := range r.Shootout {
+		logger.Info("shootout stat differs", "player_id", m.PlayerID, "name", m.Name,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
 	for _, m := range r.UncheckedSplits {
 		logger.Info("team split not checked", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
 			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
 	}
 	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
 		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),
-		"ice_time_differences", len(r.IceTime), "unchecked_team_splits", len(r.UncheckedSplits))
+		"ice_time_differences", len(r.IceTime), "shootout_differences", len(r.Shootout), "unchecked_team_splits", len(r.UncheckedSplits))
 	if !r.OK() {
 		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
@@ -350,10 +359,11 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	st := store.New(pool)
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           server.NewRouter(server.Deps{DB: pool, Rosters: store.New(pool), News: store.New(pool), Logger: logger}),
+		Handler:           server.NewRouter(server.Deps{DB: pool, Rosters: st, Leaders: st, News: st, Logger: logger}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
