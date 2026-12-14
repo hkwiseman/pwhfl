@@ -20,8 +20,8 @@ import (
 // fake.
 type Reader interface {
 	LatestGameSeason(ctx context.Context) (int, error)
-	SkaterLines(ctx context.Context, seasonID int) ([]store.SkaterLine, error)
-	GoalieLines(ctx context.Context, seasonID int) ([]store.GoalieLine, error)
+	// SeasonLines reads both kinds of lines from one snapshot.
+	SeasonLines(ctx context.Context, seasonID int) (store.SeasonLines, error)
 }
 
 // Response is the body of GET /api/leaders. Points are numbers with up to
@@ -86,16 +86,12 @@ func Handler(db Reader, logger *slog.Logger) http.Handler {
 		if !ok {
 			return
 		}
-		sk, err := db.SkaterLines(ctx, season)
+		lines, err := db.SeasonLines(ctx, season)
 		if err != nil {
-			serverError(w, logger, "reading skater lines", err)
+			serverError(w, logger, "reading season lines", err)
 			return
 		}
-		gl, err := db.GoalieLines(ctx, season)
-		if err != nil {
-			serverError(w, logger, "reading goalie lines", err)
-			return
-		}
+		sk, gl := lines.Skaters, lines.Goalies
 		if len(sk) == 0 && len(gl) == 0 {
 			writeError(w, logger, http.StatusNotFound, "no games have been imported for that season")
 			return

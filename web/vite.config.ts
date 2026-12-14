@@ -29,7 +29,8 @@ export default defineConfig({
     setupFiles: ['./src/test-setup.ts'],
     restoreMocks: true,
     // Tests normally see CSS files as empty. tokens.test.ts reads tokens.css
-    // as text (?raw) to check color contrast, so let that one file through.
-    css: { include: [/tokens\.css/] },
+    // as text (?raw) to check color contrast, and Wordmark.test.tsx reads
+    // layout.css to check the logo's Reduce Motion rules, so let those through.
+    css: { include: [/tokens\.css/, /layout\.css/] },
   },
 })

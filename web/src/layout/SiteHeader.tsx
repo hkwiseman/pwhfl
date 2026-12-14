@@ -3,6 +3,7 @@
 
 import { ThemeToggle } from '../theme/ThemeToggle'
 import { isCurrent, SECTIONS } from './sections'
+import { Wordmark } from './Wordmark'
 
 /**
  * Top bar: brand, main sections (wide screens only; phones use the tab bar
@@ -11,9 +12,7 @@ import { isCurrent, SECTIONS } from './sections'
 export function SiteHeader({ pathname }: { pathname: string }) {
   return (
     <header className="site-header">
-      <a className="site-header__brand" href="/">
-        PWHL<span>Fantasy</span>
-      </a>
+      <Wordmark />
       <nav className="site-header__nav" aria-label="Main">
         <ul>
           {SECTIONS.map((section) => (
