@@ -84,10 +84,16 @@ var ErrEmptySeason = errors.New("store: refusing to save a season with no teams 
 // transaction: teams, players and staff are inserted or updated by ID (a
 // player detail the feed left blank never erases one we already have), and
 // roster spots and staff jobs for that season that are not in s are
-// removed. Other seasons' roster spots and staff jobs are not touched, but
-// team, player and staff rows are shared by every season, so their details
-// (names, heights) always show the last import that filled them in,
-// whichever season it was. If anything fails, nothing changes.
+// removed. Other seasons' roster spots and staff jobs are not touched.
+//
+// Team, player and staff rows are shared by every season, so they keep
+// the newest season's details: importing an older season (one below the
+// newest season saved) never renames a team or coach, renames a player
+// only when no newer season's roster lists her (her name may then have
+// come from a box score), and only fills in player details that are
+// still missing (birthdate, height, shoots, catches). Otherwise 2024's "PWHL Boston" would replace "Boston
+// Fleet", and a player's old name would come back. If anything fails,
+// nothing changes.
 //
 // It returns how the import differs from what was saved. When those
 // changes are big (see Changes.Big) and s.AllowBigChanges is false, it
@@ -99,17 +105,25 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 	}
 	var changes Changes
 	err := pgx.BeginFunc(ctx, st.pool, func(tx pgx.Tx) error {
-		// One import per season at a time: a second run waits here until
-		// the first commits, so the saved season is always one whole
-		// snapshot, never a mix of two. The lock ends with the transaction.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.season_rosters'), $1)`, s.SeasonID); err != nil {
-			return fmt.Errorf("locking season %d: %w", s.SeasonID, err)
+		// One roster import at a time, for any season: a second run waits
+		// here until the first commits. That keeps each saved season one
+		// whole snapshot, and keeps the newest-season check below from
+		// going stale while another season's import writes the shared
+		// team, player and staff rows. The lock ends with the transaction.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.rosters'))`); err != nil {
+			return fmt.Errorf("locking roster imports: %w", err)
 		}
 
 		saved, err := loadSavedSeason(ctx, tx, s.SeasonID)
 		if err != nil {
 			return err
 		}
+		var newest int
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(season_id), 0) FROM season_teams`).Scan(&newest); err != nil {
+			return fmt.Errorf("finding the newest saved season: %w", err)
+		}
+		older := s.SeasonID < newest
+
 		changes = diffSeason(saved, s)
 		if reasons := changes.Big(); len(reasons) > 0 && !s.AllowBigChanges {
 			return fmt.Errorf("%w in season %d: %s", ErrBigChange, s.SeasonID, strings.Join(reasons, "; "))
@@ -117,14 +131,7 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 
 		// Teams and the season's team list.
 		for _, t := range s.Teams {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO teams (id, code, name, city, nickname)
-				VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (id) DO UPDATE SET
-					code = EXCLUDED.code, name = EXCLUDED.name, city = EXCLUDED.city,
-					nickname = EXCLUDED.nickname, updated_at = now()
-				WHERE (teams.code, teams.name, teams.city, teams.nickname)
-					IS DISTINCT FROM (EXCLUDED.code, EXCLUDED.name, EXCLUDED.city, EXCLUDED.nickname)`,
+			if _, err := tx.Exec(ctx, teamSQL(older),
 				t.ID, t.Code, t.Name, t.City, t.Nickname); err != nil {
 				return fmt.Errorf("saving team %d (%s): %w", t.ID, t.Code, err)
 			}
@@ -159,23 +166,11 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 		}
 
 		for _, p := range s.Players {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)
-				ON CONFLICT (id) DO UPDATE SET
-					first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name),
-					last_name = EXCLUDED.last_name,
-					shoots = COALESCE(EXCLUDED.shoots, players.shoots),
-					catches = COALESCE(EXCLUDED.catches, players.catches),
-					birthdate = COALESCE(EXCLUDED.birthdate, players.birthdate),
-					height_in = COALESCE(EXCLUDED.height_in, players.height_in),
-					updated_at = now()
-				WHERE (players.first_name, players.last_name, players.shoots, players.catches,
-				       players.birthdate, players.height_in)
-					IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name), EXCLUDED.last_name,
-					       COALESCE(EXCLUDED.shoots, players.shoots), COALESCE(EXCLUDED.catches, players.catches),
-					       COALESCE(EXCLUDED.birthdate, players.birthdate), COALESCE(EXCLUDED.height_in, players.height_in))`,
-				p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn); err != nil {
+			args := []any{p.ID, p.FirstName, p.LastName, p.Shoots, p.Catches, p.Birthdate, p.HeightIn}
+			if older {
+				args = append(args, s.SeasonID)
+			}
+			if _, err := tx.Exec(ctx, playerSQL(older), args...); err != nil {
 				return fmt.Errorf("saving player %d: %w", p.ID, err)
 			}
 			if _, err := tx.Exec(ctx, `
@@ -187,16 +182,7 @@ func (st *Store) ReplaceSeasonRosters(ctx context.Context, s SeasonRosters) (Cha
 		}
 
 		for _, m := range s.Staff {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO staff (id, first_name, last_name)
-				VALUES ($1, $2, $3)
-				ON CONFLICT (id) DO UPDATE SET
-					first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
-					last_name = COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name),
-					updated_at = now()
-				WHERE (staff.first_name, staff.last_name)
-					IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
-					                  COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name))`,
+			if _, err := tx.Exec(ctx, staffSQL(older),
 				m.ID, m.FirstName, m.LastName); err != nil {
 				return fmt.Errorf("saving staff %d: %w", m.ID, err)
 			}
@@ -332,4 +318,89 @@ func readRoster(ctx context.Context, tx pgx.Tx, seasonID int, code string) (Team
 		return out, fmt.Errorf("listing %s staff: %w", t.Code, err)
 	}
 	return out, nil
+}
+
+// The upserts for shared rows. A newer (or the newest) season updates
+// them; an older season only adds rows we don't have and, for players,
+// fills in details that are still missing (and names no newer roster
+// gave). See ReplaceSeasonRosters.
+
+func teamSQL(older bool) string {
+	if older {
+		return `
+			INSERT INTO teams (id, code, name, city, nickname)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (id) DO NOTHING`
+	}
+	return `
+			INSERT INTO teams (id, code, name, city, nickname)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (id) DO UPDATE SET
+				code = EXCLUDED.code, name = EXCLUDED.name, city = EXCLUDED.city,
+				nickname = EXCLUDED.nickname, updated_at = now()
+			WHERE (teams.code, teams.name, teams.city, teams.nickname)
+				IS DISTINCT FROM (EXCLUDED.code, EXCLUDED.name, EXCLUDED.city, EXCLUDED.nickname)`
+}
+
+func playerSQL(older bool) string {
+	if older {
+		// $8 is the season being imported. A name is kept when a newer
+		// season's roster has her (that roster named her); otherwise the
+		// name may have come from a box score, so this roster's name wins.
+		const named = `EXISTS (SELECT 1 FROM roster_spots r WHERE r.player_id = players.id AND r.season_id > $8)`
+		return `
+			INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (id) DO UPDATE SET
+				first_name = CASE WHEN ` + named + ` THEN players.first_name
+					ELSE COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name) END,
+				last_name = CASE WHEN ` + named + ` THEN players.last_name ELSE EXCLUDED.last_name END,
+				shoots = COALESCE(players.shoots, EXCLUDED.shoots),
+				catches = COALESCE(players.catches, EXCLUDED.catches),
+				birthdate = COALESCE(players.birthdate, EXCLUDED.birthdate),
+				height_in = COALESCE(players.height_in, EXCLUDED.height_in),
+				updated_at = now()
+			WHERE (players.shoots IS NULL AND EXCLUDED.shoots IS NOT NULL)
+				OR (players.catches IS NULL AND EXCLUDED.catches IS NOT NULL)
+				OR (players.birthdate IS NULL AND EXCLUDED.birthdate IS NOT NULL)
+				OR (players.height_in IS NULL AND EXCLUDED.height_in IS NOT NULL)
+				OR (NOT ` + named + ` AND (
+					(EXCLUDED.first_name <> '' AND players.first_name IS DISTINCT FROM EXCLUDED.first_name)
+					OR players.last_name IS DISTINCT FROM EXCLUDED.last_name))`
+	}
+	return `
+			INSERT INTO players (id, first_name, last_name, shoots, catches, birthdate, height_in)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (id) DO UPDATE SET
+				first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name),
+				last_name = EXCLUDED.last_name,
+				shoots = COALESCE(EXCLUDED.shoots, players.shoots),
+				catches = COALESCE(EXCLUDED.catches, players.catches),
+				birthdate = COALESCE(EXCLUDED.birthdate, players.birthdate),
+				height_in = COALESCE(EXCLUDED.height_in, players.height_in),
+				updated_at = now()
+			WHERE (players.first_name, players.last_name, players.shoots, players.catches,
+			       players.birthdate, players.height_in)
+				IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), players.first_name), EXCLUDED.last_name,
+				       COALESCE(EXCLUDED.shoots, players.shoots), COALESCE(EXCLUDED.catches, players.catches),
+				       COALESCE(EXCLUDED.birthdate, players.birthdate), COALESCE(EXCLUDED.height_in, players.height_in))`
+}
+
+func staffSQL(older bool) string {
+	if older {
+		return `
+			INSERT INTO staff (id, first_name, last_name)
+			VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO NOTHING`
+	}
+	return `
+			INSERT INTO staff (id, first_name, last_name)
+			VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO UPDATE SET
+				first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
+				last_name = COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name),
+				updated_at = now()
+			WHERE (staff.first_name, staff.last_name)
+				IS DISTINCT FROM (COALESCE(NULLIF(EXCLUDED.first_name, ''), staff.first_name),
+				                  COALESCE(NULLIF(EXCLUDED.last_name, ''), staff.last_name))`
 }
