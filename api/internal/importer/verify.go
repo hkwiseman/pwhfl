@@ -56,6 +56,11 @@ type VerifyReport struct {
 	// IceTime lists ice time differences apart from Mismatches, because
 	// the feed's per-game ice time is known to be approximate.
 	IceTime []Mismatch
+	// Shootout lists goalie shootout save and shootout goals-against
+	// differences apart from Mismatches. The feed counts a blank shootout
+	// attempt (no shooter or no result) differently from game to game, and
+	// neither stat is scored. Listed apart; doesn't make the report fail.
+	Shootout []Mismatch
 	// UncheckedSplits lists team parts we have saved games for that the
 	// feed's per-team breakdown leaves out (it sometimes lists fewer teams
 	// than a traded player played for). The season total still covers
@@ -64,7 +69,8 @@ type VerifyReport struct {
 	UncheckedSplits []Mismatch
 }
 
-// OK reports whether every compared number matched (ice time aside).
+// OK reports whether every compared number matched (ice time and
+// shootout saves and goals against aside).
 func (r VerifyReport) OK() bool { return len(r.Mismatches) == 0 }
 
 // Verify sums each player's saved games for a season and compares them,
@@ -192,8 +198,14 @@ func Verify(ctx context.Context, f TotalsFeed, s SeasonReader, seasonID int) (Ve
 		c("OT losses", o.OTLosses, ft.OTLosses)
 		c("shootout losses", o.ShootoutLosses, ft.ShootoutLosses)
 		c("shutouts", o.Shutouts, ft.Shutouts)
-		c("shootout saves", o.ShootoutSaves, ft.ShootoutSaves)
-		c("shootout goals against", o.ShootoutGoalsAgainst, ft.ShootoutGoalsAgainst)
+		so := func(stat string, a, b int) {
+			r.StatsChecked++
+			if a != b {
+				r.Shootout = append(r.Shootout, Mismatch{ft.PlayerID, name, 0, stat, a, b})
+			}
+		}
+		so("shootout saves", o.ShootoutSaves, ft.ShootoutSaves)
+		so("shootout goals against", o.ShootoutGoalsAgainst, ft.ShootoutGoalsAgainst)
 		c("goals", o.Goals, ft.Goals)
 		c("assists", o.Assists, ft.Assists)
 		c("penalty minutes", o.PenaltyMinutes, ft.PenaltyMinutes)
