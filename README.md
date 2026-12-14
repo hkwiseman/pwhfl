@@ -123,6 +123,16 @@ The browser tests live in `web/e2e/`. Every page they visit is listed in
 `web/e2e/pages.ts`; add new pages there. They answer `/api` calls with the
 sample data in `web/e2e/api.ts`, so no API server or database is needed.
 
+The screenshot tests compare each page with the images saved in
+`web/e2e/screenshots/`. Fonts render a little differently on macOS, so
+those tests only pass in the Linux Playwright container CI uses. After an
+intended visual change, re-take them with Docker and commit the images:
+
+```sh
+scripts/update-screenshots.sh   # from the repo root; takes a few minutes
+git status web/e2e/screenshots  # look at each changed image before committing
+```
+
 ## Database migrations
 
 Schema changes are plain SQL files in `api/migrations/`, run by
@@ -270,7 +280,8 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
   including its reports of malicious packages.
 - **Browser tests:** builds the site and loads every page in
   `web/e2e/pages.ts` in Chromium at desktop and phone widths, in light and
-  dark mode, failing on any axe WCAG 2.2 A or AA violation. Runs inside the
+  dark mode, failing on any axe WCAG 2.2 A or AA violation or on a page that
+  no longer matches its saved screenshot. Runs inside the
   pinned Playwright container image; bump its tag together with
   `@playwright/test`.
 - **Docker images build:** makes sure both Dockerfiles still build.

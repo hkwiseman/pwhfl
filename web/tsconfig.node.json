@@ -13,5 +13,5 @@
     "strict": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "build", "eslint.config.js", "playwright.config.ts", "e2e"]
+  "include": ["vite.config.ts", "build", "eslint.config.js", "playwright.config.ts"]
 }
