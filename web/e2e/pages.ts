@@ -15,6 +15,11 @@ export type PageCase = {
   name: string
   path: string
   ready: (page: Page) => Promise<void>
+  /**
+   * Screenshot just the window instead of the whole page. For states with
+   * a fixed overlay, like an open dialog, which covers the window only.
+   */
+  viewportOnly?: boolean
 }
 
 const heading = (page: Page, name: string | RegExp) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
@@ -56,6 +61,23 @@ export const PAGES: PageCase[] = [
       await teamRosterReady(page)
       await page.getByRole('button', { name: 'Marie-Philip Poulin' }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'skater leaders',
+    path: '/leaders',
+    ready: async (page) => {
+      await heading(page, 'Fantasy leaders')
+      await expect(page.getByRole('button', { name: 'Marie-Philip Poulin' })).toBeVisible()
+    },
+  },
+  {
+    name: 'goalie leaders',
+    path: '/leaders/goalies',
+    ready: async (page) => {
+      await heading(page, 'Fantasy leaders')
+      await expect(page.getByRole('button', { name: 'Ann-Renée Desbiens' })).toBeVisible()
     },
   },
   {
