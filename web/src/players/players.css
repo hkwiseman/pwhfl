@@ -1,0 +1,104 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
+/* Player page. Cards, pills, tables and the avatar come from the shared styles. */
+
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.player-head__name {
+  margin: 0;
+}
+
+.player-head__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+}
+
+/* Age, height, hand and birthdate in one row, wrapping on phones. */
+.player-bio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0 0 var(--space-4);
+}
+
+.player-bio > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.player-bio dt {
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.player-bio dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+/* The card body already has padding. */
+.card .player-totals__highlights {
+  padding: 0;
+}
+
+/* Label and value pairs, two columns on wider screens. */
+.player-totals__stats {
+  display: grid;
+  gap: 0 var(--space-5);
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .player-totals__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.player-totals__stats > div {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.player-totals__stats dd {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.player-empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Phones: a toggle shows the game log columns that are hidden by default. */
+.game-log__toggle {
+  margin-bottom: var(--space-3);
+}
+
+/* .btn sets display, so match its weight plus one class. Same breakpoint
+ * as .wide-only in tables.css, so the toggle shows whenever columns hide. */
+@media (min-width: 48rem) {
+  .btn.game-log__toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .game-log--all .wide-only {
+    display: table-cell;
+  }
+}
