@@ -98,13 +98,17 @@ jobs:
   browser:
     name: Browser tests
     # Loads every page listed in web/e2e/pages.ts in Chromium, at desktop and
-    # phone widths, in light and dark mode, and fails on any axe WCAG 2.2
-    # A/AA violation. API calls get fixed sample data (web/e2e/api.ts).
+    # phone widths, in light and dark mode. Fails on any axe WCAG 2.2 A/AA
+    # violation, or if a page no longer matches its saved screenshot in
+    # web/e2e/screenshots/. API calls get fixed sample data (web/e2e/api.ts).
+    # On failure, download the playwright-report artifact to see the diffs.
     #
     # Runs inside Microsoft's Playwright image so the browser and its system
     # libraries come pinned together. The image tag must match the
-    # @playwright/test version in web/package.json; if they drift, the tests
-    # stop with "Executable doesn't exist", so bump both together.
+    # @playwright/test version in web/package.json and the image in
+    # scripts/update-screenshots.sh; if they drift, the tests stop with
+    # "Executable doesn't exist", so bump all three together (and re-take
+    # the screenshots, since a new Chromium can render slightly differently).
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
