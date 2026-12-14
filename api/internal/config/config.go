@@ -30,6 +30,9 @@ type Config struct {
 	// Zero turns polling off. Set with NEWS_POLL_INTERVAL ("30m", "1h" or
 	// "off"); the default is 30 minutes and the shortest allowed is 5.
 	NewsPollInterval time.Duration
+	// YouTubeAPIKey reads YouTube channels for the news page (YOUTUBE_API_KEY).
+	// Optional: without it, YouTube sources are skipped. Never log it.
+	YouTubeAPIKey string
 }
 
 // DefaultNewsPoll and MinNewsPoll bound NEWS_POLL_INTERVAL.
@@ -64,6 +67,8 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.FeedURL != "" && !strings.HasPrefix(cfg.FeedURL, "https://") {
 		errs = append(errs, fmt.Errorf("PWHL_FEED_URL must start with https://, got %q", cfg.FeedURL))
 	}
+
+	cfg.YouTubeAPIKey = strings.TrimSpace(getenv("YOUTUBE_API_KEY"))
 
 	switch v := getenv("NEWS_POLL_INTERVAL"); v {
 	case "":

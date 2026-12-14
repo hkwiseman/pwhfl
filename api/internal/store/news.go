@@ -364,3 +364,31 @@ func (st *Store) News(ctx context.Context, q NewsQuery) ([]NewsStory, error) {
 	}
 	return out, rows.Err()
 }
+
+// AddYouTubeSource adds a YouTube channel as a news source, switched off.
+// Enable it with EnableNewsSource once its use is cleared. channel is the
+// channel ID (UC followed by 22 characters), copied from the channel's
+// page, never guessed.
+func (st *Store) AddYouTubeSource(ctx context.Context, slug, name, channel, homeURL string) error {
+	_, err := st.pool.Exec(ctx, `
+		INSERT INTO news_sources (slug, name, kind, youtube_channel, home_url)
+		VALUES ($1, $2, 'youtube', $3, $4)`, slug, strings.TrimSpace(name), channel, homeURL)
+	if err != nil {
+		return fmt.Errorf("adding YouTube source %q: %w", slug, err)
+	}
+	return nil
+}
+
+// PurgeStaleVideos deletes YouTube videos the API hasn't confirmed since
+// before cutoff. YouTube's developer policies allow keeping API data for
+// 30 days without a refresh; every poll refreshes the videos still in a
+// channel's latest uploads, so this removes old, private and deleted ones.
+// Articles are never touched. Returns how many were deleted.
+func (st *Store) PurgeStaleVideos(ctx context.Context, cutoff time.Time) (int, error) {
+	tag, err := st.pool.Exec(ctx,
+		`DELETE FROM news_items WHERE video_id IS NOT NULL AND refreshed_at < $1`, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("purging stale videos: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}

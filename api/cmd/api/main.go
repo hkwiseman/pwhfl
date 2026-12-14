@@ -17,6 +17,7 @@
 //	api news-sources                # list news sources and their status
 //	api enable-source -slug pwhl -permission "who agreed, when" [-teasers]
 //	api disable-source -slug pwhl   # stop showing a source at once
+//	api add-youtube-source -slug pwhl-youtube -name "PWHL" -channel UC... -home https://www.youtube.com/@...
 //
 // For a past season with mid-season moves, run import-rosters, then
 // import-games, then import-rosters again: players the feed lists on two
@@ -76,8 +77,10 @@ func main() {
 		err = enableSource(ctx, logger, os.Args[2:])
 	case os.Args[1] == "disable-source":
 		err = disableSource(ctx, logger, os.Args[2:])
+	case os.Args[1] == "add-youtube-source":
+		err = addYouTubeSource(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news, news-sources, enable-source, disable-source)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news, news-sources, enable-source, disable-source, add-youtube-source)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -332,16 +335,16 @@ func fetchNews(ctx context.Context, logger *slog.Logger, args []string) error {
 	if len(args) > 0 {
 		return errors.New("usage: api fetch-news")
 	}
-	_, pool, err := connect(ctx, logger, true)
+	cfg, pool, err := connect(ctx, logger, true)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	sum, err := news.FetchAll(ctx, store.New(pool), news.Fetcher{}, logger)
+	sum, err := news.FetchAll(ctx, store.New(pool), newsFetcher(cfg), logger)
 	if err != nil {
 		return fmt.Errorf("fetching news: %w", err)
 	}
-	logger.Info("news fetch done", "sources", sum.Sources, "failed", sum.Failed, "added", sum.Added)
+	logger.Info("news fetch done", "sources", sum.Sources, "failed", sum.Failed, "added", sum.Added, "purged", sum.Purged)
 	return nil
 }
 
@@ -438,7 +441,7 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	}
 
 	if cfg.NewsPollInterval > 0 {
-		go news.Poll(ctx, store.New(pool), news.Fetcher{}, cfg.NewsPollInterval, logger)
+		go news.Poll(ctx, store.New(pool), newsFetcher(cfg), cfg.NewsPollInterval, logger)
 	} else {
 		logger.Info("news polling is off (NEWS_POLL_INTERVAL=off)")
 	}
@@ -464,5 +467,37 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// newsFetcher reads RSS feeds and, when YOUTUBE_API_KEY is set, YouTube.
+func newsFetcher(cfg config.Config) news.Fetcher {
+	return news.Fetcher{YouTube: news.YouTube{Key: cfg.YouTubeAPIKey}}
+}
+
+// addYouTubeSource adds a YouTube channel as a news source, switched off.
+// Copy the channel ID (UC...) from the channel's About page; handles like
+// @thepwhl are refused.
+func addYouTubeSource(ctx context.Context, logger *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("add-youtube-source", flag.ContinueOnError)
+	slug := flags.String("slug", "", "short lowercase name, for example pwhl-youtube")
+	name := flags.String("name", "", "name shown on the news page, for example PWHL")
+	channel := flags.String("channel", "", "YouTube channel ID: UC followed by 22 characters")
+	home := flags.String("home", "", "channel page, https://www.youtube.com/@...")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *slug == "" || *name == "" || *channel == "" || *home == "" || flags.NArg() > 0 {
+		return errors.New("usage: api add-youtube-source -slug SLUG -name NAME -channel CHANNEL_ID -home CHANNEL_URL")
+	}
+	_, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.New(pool).AddYouTubeSource(ctx, *slug, *name, *channel, *home); err != nil {
+		return err
+	}
+	logger.Info("YouTube source added, switched off; enable it with enable-source", "slug", *slug)
 	return nil
 }

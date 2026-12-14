@@ -35,6 +35,8 @@ var ErrDisallowed = errors.New("robots.txt disallows this feed")
 // response, honors robots.txt, and caps size and time.
 type Fetcher struct {
 	Client *http.Client // nil means a client with FetchTimeout
+	// YouTube reads YouTube sources. With no Key, they are skipped.
+	YouTube YouTube
 }
 
 // Result is a fetched feed. NotModified is true when the server said

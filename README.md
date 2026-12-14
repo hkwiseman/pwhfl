@@ -386,3 +386,22 @@ The running API also reads enabled feeds every 30 minutes.
 | Variable             | Example                                     |
 | -------------------- | ------------------------------------------- |
 | `NEWS_POLL_INTERVAL` | `30m` (default), `1h`, or `off`; at least 5m |
+| `YOUTUBE_API_KEY`    | YouTube Data API v3 key; optional            |
+
+### YouTube highlights and press conferences
+
+YouTube channels are sources too. Add each one by its channel ID (UC
+followed by 22 characters, from the channel's About page, then "Share
+channel", "Copy channel ID"), never a guessed one. It starts switched off:
+
+```sh
+docker compose run --rm api add-youtube-source -slug pwhl-youtube -name "PWHL" \
+  -channel UC... -home https://www.youtube.com/@thepwhl
+docker compose run --rm api enable-source -slug pwhl-youtube -permission "YouTube API terms, public videos, 2026-12-14"
+```
+
+Each poll reads a channel's 25 newest public uploads (2 of the free
+10,000 daily quota units). Titles sort them into highlights, press
+conferences and other videos. YouTube's policies allow keeping API data
+for 30 days without a refresh, so videos not seen again in 30 days are
+deleted. Without `YOUTUBE_API_KEY`, YouTube sources are skipped.

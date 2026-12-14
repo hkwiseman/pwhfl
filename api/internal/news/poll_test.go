@@ -29,6 +29,10 @@ func (c *countingStore) SaveNewsItems(context.Context, int, []store.NewsItem) (i
 func (c *countingStore) RecordNewsFetch(context.Context, int, string, string, error) error {
 	return nil
 }
+func (c *countingStore) PurgeStaleVideos(context.Context, time.Time) (int, error) {
+	return 0, nil
+}
+
 func (c *countingStore) TagNames(context.Context) ([]store.Player, []store.Team, error) {
 	return nil, nil, nil
 }
