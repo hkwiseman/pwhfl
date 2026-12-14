@@ -76,7 +76,7 @@ func twoTeams() *fakeFeed {
 }
 
 func TestFetchRostersConvertsFields(t *testing.T) {
-	season, err := FetchRosters(context.Background(), twoTeams(), 11, quietLogger())
+	season, err := FetchRosters(context.Background(), twoTeams(), 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,9 +106,9 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 			r.Staff = nil
 			f.rosters[6] = r
 		},
-		"player on two teams": func(f *fakeFeed) {
+		"player twice on one team": func(f *fakeFeed) {
 			r := f.rosters[6]
-			r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
+			r.Players = append(r.Players, player(61, "Renata", "Fast", feed.RightDefense, "14", 6))
 			f.rosters[6] = r
 		},
 		"unknown position":     func(f *fakeFeed) { f.rosters[6].Players[0].Position = "W" },
@@ -123,7 +123,7 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := twoTeams()
 			breakIt(f)
-			if _, err := FetchRosters(context.Background(), f, 11, quietLogger()); err == nil {
+			if _, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger()); err == nil {
 				t.Error("want an error, got none")
 			}
 		})
@@ -133,7 +133,7 @@ func TestFetchRostersRejectsBadFeedData(t *testing.T) {
 func TestFetchRostersUpperCasesTeamCodes(t *testing.T) {
 	f := twoTeams()
 	f.teams[1].Code = " tor "
-	season, err := FetchRosters(context.Background(), f, 11, quietLogger())
+	season, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestFetchRostersSkipsRepeatedStaffJob(t *testing.T) {
 	r := f.rosters[3]
 	r.Staff = append(r.Staff, r.Staff[0])
 	f.rosters[3] = r
-	season, err := FetchRosters(context.Background(), f, 11, quietLogger())
+	season, err := FetchRosters(context.Background(), f, 11, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +349,146 @@ func TestImportKeepsKnownDetailsWhenFeedLeavesThemBlank(t *testing.T) {
 	}
 }
 
+// traded lists Poulin (31) on both Montréal and Toronto, as past seasons'
+// rosters do after a mid-season move.
+func traded() *fakeFeed {
+	f := twoTeams()
+	r := f.rosters[6]
+	r.Players = append(r.Players, player(31, "Marie-Philip", "Poulin", feed.Center, "29", 6))
+	f.rosters[6] = r
+	return f
+}
+
+func spotTeam(t *testing.T, season store.SeasonRosters, id int) int {
+	t.Helper()
+	for _, p := range season.Players {
+		if p.ID == id {
+			return p.TeamID
+		}
+	}
+	return 0
+}
+
+func TestPlayerOnTwoTeams(t *testing.T) {
+	ctx := context.Background()
+
+	// No games saved yet: she's left off for now.
+	season, err := FetchRosters(ctx, traded(), 5, Placement{}, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spotTeam(t, season, 31); got != 0 || len(season.Players) != 4 {
+		t.Errorf("no games: Poulin placed on team %d, %d players; want left off, 4 players", got, len(season.Players))
+	}
+
+	// Her last game was for Toronto: she goes on Toronto, once.
+	season, err = FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 6, 61: 6}}, quietLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spotTeam(t, season, 31); got != 6 || len(season.Players) != 5 {
+		t.Errorf("last game for TOR: Poulin on team %d, %d players; want team 6 and 5 players", got, len(season.Players))
+	}
+	season, err = FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 3}}, quietLogger())
+	if err != nil || spotTeam(t, season, 31) != 3 {
+		t.Errorf("last game for MTL: err %v, team %d", err, spotTeam(t, season, 31))
+	}
+
+	// The season has games but none of hers, or her last game was for a
+	// third team: stop rather than guess.
+	if _, err := FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{61: 6}}, quietLogger()); err == nil {
+		t.Error("no games of hers in a season with games: want an error")
+	}
+	if _, err := FetchRosters(ctx, traded(), 5, Placement{LastTeam: map[int]int{31: 9}}, quietLogger()); err == nil {
+		t.Error("last game for an unlisted team: want an error")
+	}
+}
+
+// oldNames is twoTeams as an older season might list it: 2024-style team
+// names, a player under an earlier name, a different coach spelling, and
+// a detail the newer import lacked.
+func oldNames() *fakeFeed {
+	f := twoTeams()
+	f.teams[0].Name, f.teams[0].Nickname = "PWHL Montreal", ""
+	mtl := f.rosters[3]
+	mtl.Players[2].LastName = "Old-Name"
+	mtl.Staff[0].FirstName = "K."
+	f.rosters[3] = mtl
+	return f
+}
+
+// Teams, players and coaches keep the newest season's details. Importing
+// an older season after a newer one adds its roster spots but renames
+// nothing; it only fills in details that were missing.
+func TestOlderSeasonDoesNotRename(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	newer := twoTeams()
+	tor := newer.rosters[6]
+	tor.Players[1].Height = "" // Woods has no height this season
+	newer.rosters[6] = tor
+	if _, err := Rosters(ctx, newer, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var team, nickname, last, coach string
+	var woodsHeight int
+	if err := pool.QueryRow(ctx, `
+		SELECT t.name, t.nickname, p.last_name, s.first_name, w.height_in
+		FROM teams t, players p, staff s, players w
+		WHERE t.id = 3 AND p.id = 33 AND s.id = 900 AND w.id = 62`).Scan(&team, &nickname, &last, &coach, &woodsHeight); err != nil {
+		t.Fatal(err)
+	}
+	if team != "Montréal Victoire" || nickname != "Victoire" || last != "Stacey" || coach != "Kori" {
+		t.Errorf("older season renamed rows: team %q %q, player %q, coach %q", team, nickname, last, coach)
+	}
+	if woodsHeight != 68 {
+		t.Errorf("older season didn't fill in a missing height: got %d, want 68", woodsHeight)
+	}
+	var spots int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM roster_spots WHERE season_id = 5`).Scan(&spots); err != nil {
+		t.Fatal(err)
+	}
+	if spots != 5 {
+		t.Errorf("season 5 roster spots = %d, want 5", spots)
+	}
+}
+
+// The other way round, a newer season's import does rename.
+func TestNewerSeasonRenames(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, twoTeams(), st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var team, last, coach string
+	if err := pool.QueryRow(ctx, `
+		SELECT t.name, p.last_name, s.first_name FROM teams t, players p, staff s
+		WHERE t.id = 3 AND p.id = 33 AND s.id = 900`).Scan(&team, &last, &coach); err != nil {
+		t.Fatal(err)
+	}
+	if team != "Montréal Victoire" || last != "Stacey" || coach != "Kori" {
+		t.Errorf("newer season didn't rename: team %q, player %q, coach %q", team, last, coach)
+	}
+	// Re-importing the newest season itself still updates names.
+	if _, err := Rosters(ctx, oldNames(), st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT name FROM teams WHERE id = 3`).Scan(&team); err != nil {
+		t.Fatal(err)
+	}
+	if team != "PWHL Montreal" {
+		t.Errorf("re-importing the newest season didn't update the team name: %q", team)
+	}
+}
+
 // withDepth adds n extra Montréal players (IDs 340 up) so tests can drop
 // more than a few at once.
 func withDepth(f *fakeFeed, n int) *fakeFeed {
@@ -496,5 +636,66 @@ func TestImportKeepsKnownStaffNames(t *testing.T) {
 	}
 	if name != "Kori Cheverie" {
 		t.Errorf("staff 900 = %q, want Kori Cheverie", name)
+	}
+}
+
+// A roster import waits while any other season's import holds the lock,
+// so the newest-season check can't go stale between seasons.
+func TestRosterImportsWaitAcrossSeasons(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	// Stands in for another season's import in progress.
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pwhfl.rosters'))`); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if _, err := Rosters(short, twoTeams(), st, 5, Options{}, quietLogger()); err == nil {
+		t.Fatal("import ran while another import held the lock")
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, twoTeams(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatalf("import after the lock was released: %v", err)
+	}
+}
+
+// A player no newer roster lists may have been added from a box score
+// (import-games), so an older season's roster still corrects her name.
+func TestOlderSeasonNamesPlayerFromBoxScore(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	newer := twoTeams()
+	mtl := newer.rosters[3]
+	gone := mtl.Players[0] // not on the newer roster
+	mtl.Players = mtl.Players[1:]
+	newer.rosters[3] = mtl
+	if _, err := Rosters(ctx, newer, st, 11, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	// As import-games would add her: box-score name only.
+	if _, err := pool.Exec(ctx, `INSERT INTO players (id, first_name, last_name) VALUES ($1, 'B.', 'Boxscore')`,
+		int(gone.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rosters(ctx, oldNames(), st, 5, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	var first, last string
+	if err := pool.QueryRow(ctx, `SELECT first_name, last_name FROM players WHERE id = $1`, int(gone.ID)).
+		Scan(&first, &last); err != nil {
+		t.Fatal(err)
+	}
+	if first != string(gone.FirstName) || last != string(gone.LastName) {
+		t.Errorf("box-score name kept: got %q %q, want %q %q", first, last, gone.FirstName, gone.LastName)
 	}
 }

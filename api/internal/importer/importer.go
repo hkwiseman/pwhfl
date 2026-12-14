@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,18 @@ type Feed interface {
 // Saver is the part of store.Store the roster import uses.
 type Saver interface {
 	ReplaceSeasonRosters(ctx context.Context, s store.SeasonRosters) (store.Changes, error)
+	LastGameTeams(ctx context.Context, seasonID int) (map[int]int, error)
+}
+
+// Placement settles players the feed lists on more than one team in a
+// season, which past seasons do after mid-season moves. Each such player
+// goes on the team of her last saved game that season. If the season has
+// no saved games yet, she's left off the season's roster (her games still
+// import, and add her as a player), and running import-rosters again after
+// import-games places her. If the season has games but none of hers, the
+// import stops rather than guess.
+type Placement struct {
+	LastTeam map[int]int // player ID -> team ID of her last saved game this season
 }
 
 // Options adjusts an import.
@@ -59,7 +72,11 @@ type Summary struct {
 // save is refused as a big change, the returned Summary still lists the
 // changes so they can be reviewed.
 func Rosters(ctx context.Context, f Feed, s Saver, seasonID int, opts Options, logger *slog.Logger) (Summary, error) {
-	season, err := FetchRosters(ctx, f, seasonID, logger)
+	last, err := s.LastGameTeams(ctx, seasonID)
+	if err != nil {
+		return Summary{}, err
+	}
+	season, err := FetchRosters(ctx, f, seasonID, Placement{LastTeam: last}, logger)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -72,7 +89,8 @@ func Rosters(ctx context.Context, f Feed, s Saver, seasonID int, opts Options, l
 }
 
 // FetchRosters reads and checks a season from the feed without saving it.
-func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger) (store.SeasonRosters, error) {
+// Players listed on more than one team are settled with place.
+func FetchRosters(ctx context.Context, f Feed, seasonID int, place Placement, logger *slog.Logger) (store.SeasonRosters, error) {
 	out := store.SeasonRosters{SeasonID: seasonID}
 
 	teams, err := f.Teams(ctx, seasonID)
@@ -103,7 +121,12 @@ func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger
 		})
 	}
 
-	seenPlayer := map[int]string{} // player ID -> team code
+	listed := map[int][]store.Player{} // player ID -> one row per team listing her
+	var order []int                    // player IDs in the order first listed
+	teamCode := map[int]string{}
+	for _, t := range out.Teams {
+		teamCode[t.ID] = t.Code
+	}
 	for _, t := range out.Teams {
 		roster, err := f.Roster(ctx, seasonID, t.ID)
 		if err != nil {
@@ -115,15 +138,19 @@ func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger
 			return out, fmt.Errorf("the feed returned no players for %s; nothing was saved", t.Code)
 		}
 		for _, p := range roster.Players {
-			if other, dup := seenPlayer[p.ID]; dup {
-				return out, fmt.Errorf("player %d (%s %s) is on both %s and %s", p.ID, p.FirstName, p.LastName, other, t.Code)
+			for _, prev := range listed[p.ID] {
+				if prev.TeamID == t.ID {
+					return out, fmt.Errorf("player %d (%s %s) is listed twice on %s", p.ID, p.FirstName, p.LastName, t.Code)
+				}
 			}
-			seenPlayer[p.ID] = t.Code
 			row, err := playerRow(p, t, logger)
 			if err != nil {
 				return out, err
 			}
-			out.Players = append(out.Players, row)
+			if len(listed[p.ID]) == 0 {
+				order = append(order, p.ID)
+			}
+			listed[p.ID] = append(listed[p.ID], row)
 		}
 
 		// Every team lists a GM and a head coach. No staff at all looks
@@ -146,6 +173,38 @@ func FetchRosters(ctx context.Context, f Feed, seasonID int, logger *slog.Logger
 				ID: s.PersonID, FirstName: strings.TrimSpace(s.FirstName), LastName: strings.TrimSpace(s.LastName),
 				TeamID: t.ID, Role: role,
 			})
+		}
+	}
+
+	for _, id := range order {
+		rows := listed[id]
+		if len(rows) == 1 {
+			out.Players = append(out.Players, rows[0])
+			continue
+		}
+		codes := make([]string, len(rows))
+		for i, r := range rows {
+			codes[i] = teamCode[r.TeamID]
+		}
+		name := rows[0].FirstName + " " + rows[0].LastName
+		lastTeam, played := place.LastTeam[id]
+		switch {
+		case played:
+			i := slices.IndexFunc(rows, func(r store.Player) bool { return r.TeamID == lastTeam })
+			if i < 0 {
+				return out, fmt.Errorf("player %d (%s) is listed on %s, but her last game this season was for team %d",
+					id, name, strings.Join(codes, " and "), lastTeam)
+			}
+			logger.Info("player listed on more than one team; using the team of her last game",
+				"player_id", id, "name", name, "listed", codes, "team", teamCode[lastTeam])
+			out.Players = append(out.Players, rows[i])
+		case len(place.LastTeam) == 0:
+			logger.Warn("player listed on more than one team and the season has no saved games; "+
+				"left off the roster until import-rosters runs again after import-games",
+				"player_id", id, "name", name, "listed", codes)
+		default:
+			return out, fmt.Errorf("player %d (%s) is listed on %s and has no saved games this season, so her team can't be told",
+				id, name, strings.Join(codes, " and "))
 		}
 	}
 	return out, nil

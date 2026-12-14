@@ -3,43 +3,15 @@
 
 import './rosters.css'
 import { useEffect, useState } from 'react'
-import { fetchRoster, fetchTeams, type ApiPlayer, type ApiTeam, type Result, type RosterBody, type TeamsBody } from '../api/rosters'
+import { fetchRoster, fetchTeams, type ApiPlayer, type ApiTeam, type RosterBody, type TeamsBody } from '../api/rosters'
 import { Card } from '../ui/Card'
+import { Status, useLoad, type Load } from '../ui/load'
 import { PillNav } from '../ui/PillNav'
 import { PlayerCard, type PlayerCardData } from '../ui/PlayerCard'
 import { RosterTable } from '../ui/RosterTable'
 import { TeamChip } from '../ui/TeamChip'
 import { chipTeam } from '../ui/teams'
 import { fullName, groupRoster, playerCard } from './rosterData'
-
-type Load<T> = Result<T> | { kind: 'loading' }
-
-/** Loads with `fetcher` and cancels the request if the page changes first. */
-function useLoad<T>(fetcher: (signal: AbortSignal) => Promise<Result<T>>, key: string): Load<T> {
-  const [state, setState] = useState<{ key: string; result: Load<T> }>({ key, result: { kind: 'loading' } })
-  useEffect(() => {
-    const controller = new AbortController()
-    fetcher(controller.signal).then(
-      (result) => setState({ key, result }),
-      () => {}, // aborted because the page changed; nothing to show
-    )
-    return () => controller.abort()
-    // `fetcher` is rebuilt each render; `key` says when it really changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return state.key === key ? state.result : { kind: 'loading' }
-}
-
-/** A polite status line for loading and error states. */
-function Status({ load, what }: { load: Load<unknown>; what: string }) {
-  if (load.kind === 'loading') return <p role="status">Loading {what}…</p>
-  if (load.kind === 'not-found') return <p role="alert">We couldn&rsquo;t find {what}.</p>
-  return (
-    <p role="alert">
-      {what[0]!.toUpperCase() + what.slice(1)} couldn&rsquo;t be loaded right now. Please try again in a minute.
-    </p>
-  )
-}
 
 /**
  * /rosters lists the teams, and /rosters/MTL shows one team's players and
