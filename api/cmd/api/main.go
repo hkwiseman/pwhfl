@@ -13,6 +13,11 @@
 //	api import-games -season 8      # load every final game's box score (rosters first)
 //	api verify-games -season 8      # compare the saved games with the feed's season totals
 //	api backtest-projections -target 8 -history 5,1   # how well the projections would have done
+//
+// For a past season with mid-season moves, run import-rosters, then
+// import-games, then import-rosters again: players the feed lists on two
+// teams are left off until their games are saved, then placed on the team
+// of their last game (see importer.Placement).
 package main
 
 import (
@@ -27,8 +32,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -204,13 +207,17 @@ func verifyGames(ctx context.Context, logger *slog.Logger, args []string) error 
 		logger.Info("ice time differs", "player_id", m.PlayerID, "name", m.Name,
 			"ours_s", m.Ours, "feed_s", m.Feed, "diff_s", m.Ours-m.Feed)
 	}
+	for _, m := range r.Shootout {
+		logger.Info("shootout stat differs", "player_id", m.PlayerID, "name", m.Name,
+			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
+	}
 	for _, m := range r.UncheckedSplits {
 		logger.Info("team split not checked", "player_id", m.PlayerID, "name", m.Name, "team_id", m.TeamID,
 			"stat", m.Stat, "ours", m.Ours, "feed", m.Feed)
 	}
 	logger.Info("verified season", "season", *season, "games", r.Games, "skaters", r.SkatersChecked,
 		"goalies", r.GoaliesChecked, "stats_compared", r.StatsChecked, "mismatches", len(r.Mismatches),
-		"ice_time_differences", len(r.IceTime), "unchecked_team_splits", len(r.UncheckedSplits))
+		"ice_time_differences", len(r.IceTime), "shootout_differences", len(r.Shootout), "unchecked_team_splits", len(r.UncheckedSplits))
 	if !r.OK() {
 		return fmt.Errorf("%d stats differ from the feed's season totals (listed above)", len(r.Mismatches))
 	}
@@ -229,14 +236,13 @@ func backtestProjections(ctx context.Context, logger *slog.Logger, args []string
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	var history []int
-	for _, f := range strings.Split(*historyFlag, ",") {
-		if id, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && id > 0 {
-			history = append(history, id)
-		}
+	usage := errors.New("usage: api backtest-projections -target ID -history ID[,ID...] [-min-gp N] [-grid]")
+	if *target <= 0 || flags.NArg() > 0 {
+		return usage
 	}
-	if *target <= 0 || len(history) == 0 || flags.NArg() > 0 {
-		return errors.New("usage: api backtest-projections -target ID -history ID[,ID...] [-min-gp N] [-grid]")
+	history, err := parseHistory(*historyFlag, *target)
+	if err != nil {
+		return fmt.Errorf("%w\n%w", err, usage)
 	}
 
 	_, pool, err := connect(ctx, logger, false)
@@ -246,31 +252,33 @@ func backtestProjections(ctx context.Context, logger *slog.Logger, args []string
 	defer pool.Close()
 	st := store.New(pool)
 	s := scoring.Default()
-	load := func(id int) (projections.Season, error) {
-		sk, err := st.SkaterLines(ctx, id)
+	load := func(id int) (projections.Season, seasonSpan, error) {
+		l, err := st.SeasonLines(ctx, id)
 		if err != nil {
-			return projections.Season{}, err
+			return projections.Season{}, seasonSpan{}, err
 		}
-		gl, err := st.GoalieLines(ctx, id)
-		if err != nil {
-			return projections.Season{}, err
+		span, ok := spanOf(id, l)
+		if !ok {
+			return projections.Season{}, seasonSpan{}, fmt.Errorf("season %d has no saved games", id)
 		}
-		if len(sk) == 0 {
-			return projections.Season{}, fmt.Errorf("season %d has no saved games", id)
-		}
-		return projections.Season{ID: id, Skaters: leaders.Skaters(s, sk), Goalies: leaders.Goalies(s, gl)}, nil
+		return projections.Season{ID: id, Skaters: leaders.Skaters(s, l.Skaters), Goalies: leaders.Goalies(s, l.Goalies)}, span, nil
 	}
-	actual, err := load(*target)
+	actual, targetSpan, err := load(*target)
 	if err != nil {
 		return err
 	}
 	var past []projections.Season
+	var spans []seasonSpan
 	for _, id := range history {
-		season, err := load(id)
+		season, span, err := load(id)
 		if err != nil {
 			return err
 		}
 		past = append(past, season)
+		spans = append(spans, span)
+	}
+	if err := checkChronology(targetSpan, spans); err != nil {
+		return err
 	}
 
 	params := []projections.Params{projections.DefaultParams()}
@@ -291,14 +299,17 @@ func backtestProjections(ctx context.Context, logger *slog.Logger, args []string
 	}
 	for _, p := range params {
 		res := projections.Backtest(s, p, past, actual, *minGP)
+		if len(res.Rows) == 0 {
+			return fmt.Errorf("no player in season %d has %d or more games: nothing to check", *target, *minGP)
+		}
 		for _, g := range []projections.Group{projections.Forwards, projections.Defenders, projections.Goalies} {
 			r := res.Groups[g]
 			logger.Info("backtest", "group", string(g), "k", p.K, "k_shots", p.KShots, "weights", p.Weights,
-				"players", r.Players, "returning", r.Returning, "model_mae", round3(r.ModelMAE),
-				"last_season_mae", round3(r.LastSeasonMAE), "model_bias", round3(r.ModelBias),
-				"last_season_bias", round3(r.LastSeasonBias),
+				"players", r.Players, "returning", r.Returning, "model_mae", metric(r.Returning, r.ModelMAE),
+				"last_season_mae", metric(r.Returning, r.LastSeasonMAE), "model_bias", metric(r.Returning, r.ModelBias),
+				"last_season_bias", metric(r.Returning, r.LastSeasonBias),
 				"history_older_only", r.ReturningOther, "rookies", r.Rookies,
-				"rookie_mae", round3(r.RookieMAE), "rookie_bias", round3(r.RookieBias))
+				"rookie_mae", metric(r.Rookies, r.RookieMAE), "rookie_bias", metric(r.Rookies, r.RookieBias))
 		}
 		if !*grid {
 			logMisses(logger, res.Rows, actual)
@@ -327,12 +338,21 @@ func logMisses(logger *slog.Logger, rows []projections.BacktestRow, actual proje
 			continue
 		}
 		shown[r.Group]++
-		logger.Info("miss", "group", string(r.Group), "player_id", r.ID, "name", names[r.ID], "estimate", r.Estimate,
+		logger.Info("miss", "group", string(r.Group), "player_id", r.ID, "name", names[r.ID], "estimate", r.Estimate, "rookie", r.Rookie,
 			"projected", round3(r.Projected), "actual", round3(r.Actual), "diff", round3(r.Projected-r.Actual))
 	}
 }
 
 func round3(x float64) float64 { return math.Round(x*1000) / 1000 }
+
+// metric is an average over n players, or "n/a" when there were none, so
+// an empty group doesn't read as a perfect score of 0.
+func metric(n int, x float64) any {
+	if n == 0 {
+		return "n/a"
+	}
+	return round3(x)
+}
 
 // maxAddedToList keeps a season's first import (where everyone is new)
 // from printing hundreds of lines.

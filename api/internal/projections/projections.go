@@ -108,7 +108,8 @@ type PastSeason struct {
 // Projection is one player's projection.
 type Projection struct {
 	Target
-	Estimate      bool         // no PWHL history: rookie average for her position
+	Estimate      bool         // no games in the weighted seasons: an average, not her own rates
+	Rookie        bool         // no PWHL games in any season given: the rookie average
 	History       []PastSeason // most recent first; empty for an estimate
 	Skater        *SkaterRates // nil for goalies
 	ShootingPct   float64      // skaters: regressed goals per shot
@@ -170,6 +171,8 @@ func Regressed(count, games, k, average float64) float64 {
 }
 
 // Project projects every target from history (most recent season first).
+// Only the first len(p.Weights) seasons give rates; any older ones only
+// tell a rookie from a player who returns after time away.
 func Project(s scoring.Settings, p Params, history []Season, targets []Target) []Projection {
 	m := newModel(p, history)
 	out := make([]Projection, 0, len(targets))
@@ -181,7 +184,8 @@ func Project(s scoring.Settings, p Params, history []Season, targets []Target) [
 
 type model struct {
 	p       Params
-	history []Season
+	history []Season                 // every season given, most recent first
+	window  int                      // how many of them are weighted into rates
 	skaters []map[int]leaders.Skater // per season, by player
 	goalies []map[int]leaders.Goalie
 	avg     map[Group]sums[[10]float64]
@@ -191,30 +195,35 @@ type model struct {
 }
 
 func newModel(p Params, history []Season) *model {
-	if len(history) > len(p.Weights) {
-		history = history[:len(p.Weights)]
-	}
-	m := &model{p: p, history: history, avg: map[Group]sums[[10]float64]{}, rookie: map[Group]sums[[10]float64]{}}
+	// Only the first len(p.Weights) seasons are weighted into rates, but
+	// every season given is used to tell rookies from returning players.
+	window := min(len(history), len(p.Weights))
+	m := &model{p: p, history: history, window: window,
+		avg: map[Group]sums[[10]float64]{}, rookie: map[Group]sums[[10]float64]{}}
 	for i, season := range history {
-		w := p.Weights[i]
 		sk, gl := map[int]leaders.Skater{}, map[int]leaders.Goalie{}
 		for _, x := range season.Skaters {
 			sk[x.ID] = x
-			a := m.avg[GroupOf(x.Position)]
-			a.add(w, x.GamesPlayed, skaterCounts(x))
-			m.avg[GroupOf(x.Position)] = a
+			if i < window {
+				a := m.avg[GroupOf(x.Position)]
+				a.add(p.Weights[i], x.GamesPlayed, skaterCounts(x))
+				m.avg[GroupOf(x.Position)] = a
+			}
 		}
 		for _, x := range season.Goalies {
 			gl[x.ID] = x
-			m.avgG.add(w, x.GamesPlayed, goalieCounts(x))
+			if i < window {
+				m.avgG.add(p.Weights[i], x.GamesPlayed, goalieCounts(x))
+			}
 		}
 		m.skaters = append(m.skaters, sk)
 		m.goalies = append(m.goalies, gl)
 	}
-	// Rookies: players in a season who played in none of the older seasons
-	// we have. The oldest season is left out, since everyone is new there.
-	// Rookie seasons are averaged by games played, not by season weight.
-	for i := 0; i < len(history)-1; i++ {
+	// Rookies: players in a weighted season who played in none of the
+	// older seasons we have (weighted or not). The oldest season given is
+	// left out, since everyone is new there. Rookie seasons are averaged by
+	// games played, not by season weight.
+	for i := range min(window, len(history)-1) {
 		for id, x := range m.skaters[i] {
 			if !m.playedBefore(id, i, false) {
 				r := m.rookie[GroupOf(x.Position)]
@@ -229,6 +238,11 @@ func newModel(p Params, history []Season) *model {
 		}
 	}
 	return m
+}
+
+// playedAny reports whether a player appears in any season given.
+func (m *model) playedAny(id int, goalie bool) bool {
+	return m.playedBefore(id, -1, goalie)
 }
 
 // playedBefore reports whether a player appears in any season older than
@@ -267,7 +281,7 @@ func (m *model) project(s scoring.Settings, t Target) Projection {
 	pr := Projection{Target: t}
 	group := GroupOf(t.Position)
 	var own sums[[10]float64]
-	for i := range m.history {
+	for i := range m.window {
 		x, ok := m.skaters[i][t.ID]
 		if !ok {
 			continue
@@ -281,9 +295,12 @@ func (m *model) project(s scoring.Settings, t Target) Projection {
 	var r [10]float64
 	if own.games == 0 {
 		pr.Estimate = true
+		pr.Rookie = !m.playedAny(t.ID, false)
 		base := m.rookie[group]
-		if base.games == 0 {
-			base = m.avg[group] // no rookies to learn from: use everyone
+		if !pr.Rookie || base.games == 0 {
+			// Played only before the weighted seasons, or no rookies to
+			// learn from: use the position average.
+			base = m.avg[group]
 		}
 		for i := range r {
 			r[i] = rate(base, i)
@@ -317,7 +334,7 @@ func (m *model) project(s scoring.Settings, t Target) Projection {
 func (m *model) projectGoalie(s scoring.Settings, t Target) Projection {
 	pr := Projection{Target: t}
 	var own sums[[8]float64]
-	for i := range m.history {
+	for i := range m.window {
 		x, ok := m.goalies[i][t.ID]
 		if !ok {
 			continue
@@ -330,8 +347,9 @@ func (m *model) projectGoalie(s scoring.Settings, t Target) Projection {
 	var r [8]float64
 	if own.games == 0 {
 		pr.Estimate = true
+		pr.Rookie = !m.playedAny(t.ID, true)
 		base := m.rookieG
-		if base.games == 0 {
+		if !pr.Rookie || base.games == 0 {
 			base = m.avgG
 		}
 		for i := range r {

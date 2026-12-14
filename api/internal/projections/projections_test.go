@@ -80,8 +80,8 @@ func TestProjectSkaterByHand(t *testing.T) {
 func TestNewPlayerGetsRookieAverage(t *testing.T) {
 	p := Params{Weights: []float64{3, 2}, K: 10, KShots: 20, KGoalie: 10, Games: 30}
 	got := Project(scoring.Default(), p, tinyLeague(), []Target{{ID: 99, Position: "LW"}})[0]
-	if !got.Estimate || len(got.History) != 0 {
-		t.Fatalf("new player: estimate %v, history %v", got.Estimate, got.History)
+	if !got.Estimate || !got.Rookie || len(got.History) != 0 {
+		t.Fatalf("new player: estimate %v, rookie %v, history %v", got.Estimate, got.Rookie, got.History)
 	}
 	near(t, "rookie assists", got.Skater.Assists, 0.1)
 	near(t, "rookie shots", got.Skater.Shots, 1)
@@ -109,6 +109,30 @@ func TestExtraSeasonsIgnored(t *testing.T) {
 	b := Project(scoring.Default(), p, league, []Target{{ID: 1, Position: "C"}})[0]
 	if a.PointsPerGame != b.PointsPerGame {
 		t.Errorf("a third season changed a 2-weight projection: %v vs %v", a.PointsPerGame, b.PointsPerGame)
+	}
+}
+
+// A player who played only in a season older than the weights is not a
+// rookie: she gets the position average, and the extra season makes the
+// rookie average leave her out. With weights {3} only season 8 is weighted.
+// C played only in season 5.
+//
+// Forward average, season 8 only: 20 games, 2 G, 4 A, 30 SOG. Shooting
+// regressed with no own shots is the average, 2/30, so goals = shots ×
+// 2/30 = 0.1 per game. FP/G = 8×0.1 + 6×0.2 + 1.5 = 3.5.
+func TestOlderSeasonPlayerIsNotARookie(t *testing.T) {
+	p := Params{Weights: []float64{3}, K: 10, KShots: 20, KGoalie: 10, Games: 30}
+	got := Project(scoring.Default(), p, tinyLeague(), []Target{{ID: 3, Position: "LW"}, {ID: 99, Position: "LW"}})
+	c, rookie := got[0], got[1]
+	if !c.Estimate || c.Rookie {
+		t.Errorf("C: estimate %v, rookie %v; want true, false", c.Estimate, c.Rookie)
+	}
+	if c.PointsPerGame.String() != "3.5" {
+		t.Errorf("C FP/G = %v, want the forward average 3.5", c.PointsPerGame)
+	}
+	// B is season 8's only rookie (absent from season 5): 1.6 FP/G.
+	if !rookie.Rookie || rookie.PointsPerGame.String() != "1.6" {
+		t.Errorf("new player: rookie %v, FP/G %v; want true, 1.6", rookie.Rookie, rookie.PointsPerGame)
 	}
 }
 
@@ -171,16 +195,50 @@ func TestBacktest(t *testing.T) {
 	if len(res.Rows) != 2 {
 		t.Fatalf("rows: %+v", res.Rows)
 	}
+	seen := map[int]int{}
 	for _, r := range res.Rows {
-		if r.ID == 1 {
+		seen[r.ID]++
+		switch r.ID {
+		case 1:
 			near(t, "A actual", r.Actual, 5.4)
 			near(t, "A error", math.Abs(r.Projected-r.Actual), f.ModelMAE)
+		case 2:
+			near(t, "B actual", r.Actual, 1.6) // 6 + 10 = 16 FP over 10 games
 		}
-		if r.Estimate != (r.ID != 1) {
-			t.Errorf("row %+v: only B is an estimate", r)
+		if r.Estimate != (r.ID != 1) || r.Rookie != (r.ID != 1) {
+			t.Errorf("row %+v: only B is an estimate and a rookie", r)
 		}
+	}
+	if seen[1] != 1 || seen[2] != 1 {
+		t.Errorf("rows per player = %v, want A and B once each", seen)
 	}
 	if f.ModelMAE <= 0 || f.RookieMAE <= 0 {
 		t.Errorf("errors should be positive: %+v", f)
+	}
+}
+
+// A skater and a goalie can share an ID. Each is checked against her own
+// season, in her own group.
+func TestBacktestSkaterAndGoalieShareID(t *testing.T) {
+	g := leaders.Goalie{ID: 1, GamesPlayed: 10, Wins: 5, Saves: 250, GoalsAgainst: 20}
+	history := []Season{{ID: 5,
+		Skaters: []leaders.Skater{sk(1, "F", 10, 1, 1, 10)},
+		Goalies: []leaders.Goalie{g}}}
+	actual := Season{ID: 8,
+		Skaters: []leaders.Skater{sk(1, "F", 10, 1, 1, 10)},
+		Goalies: []leaders.Goalie{g}}
+	actual.Skaters[0].PointsPerGame = leaders.PerGame(2400, 10) // 2.4
+	actual.Goalies[0].PointsPerGame = leaders.PerGame(7000, 10) // 7
+	p := Params{Weights: []float64{1}, K: 10, KShots: 20, KGoalie: 10, Games: 30}
+	res := Backtest(scoring.Default(), p, history, actual, 5)
+	if len(res.Rows) != 2 {
+		t.Fatalf("rows: %+v", res.Rows)
+	}
+	for _, r := range res.Rows {
+		want := map[Group]float64{Forwards: 2.4, Goalies: 7}[r.Group]
+		near(t, string(r.Group)+" actual", r.Actual, want)
+	}
+	if res.Groups[Forwards].Returning != 1 || res.Groups[Goalies].Returning != 1 {
+		t.Errorf("each role should return once: F %+v, G %+v", res.Groups[Forwards], res.Groups[Goalies])
 	}
 }
