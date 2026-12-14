@@ -167,7 +167,14 @@ func TestParseSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, "2026-27 games", len(cur), 180)
+	types := map[string]int{}
 	for _, g := range cur {
+		types[g.GameType]++
+		if g.ID == 404 {
+			// Boston's home game against Ottawa, played in Washington.
+			eq(t, "404 type", g.GameType, "Takeover Tour")
+			eq(t, "404 venue", g.Venue, "Capital One Arena | Washington")
+		}
 		if g.ID == 379 {
 			// 2 pm Eastern. The feed's date_time_played says 14:00Z,
 			// which would be wrong; we read GameDateISO8601.
@@ -181,6 +188,11 @@ func TestParseSchedule(t *testing.T) {
 			eq(t, "380 final", g.Final, false)
 		}
 	}
+	// Counted from the saved JSON with a separate Python script.
+	eq(t, "2026-27 blank game type", types[""], 140)
+	eq(t, "2026-27 Regular Season", types["Regular Season"], 16)
+	eq(t, "2026-27 Takeover Tour", types["Takeover Tour"], 24)
+	eq(t, "2026-27 game type kinds", len(types), 3)
 	noWarnings(t, rec)
 }
 
