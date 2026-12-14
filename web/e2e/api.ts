@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 import type { Page } from '@playwright/test'
+import { foxProfile, kirkProfile } from '../src/players/testProfiles'
 
 // Fixed answers for every /api request the pages make, in the same shapes
 // the Go API sends (the pages check each field, so a wrong shape here shows
@@ -72,6 +73,9 @@ export async function mockApi(page: Page): Promise<void> {
     if (path === '/api/health') return route.fulfill({ json: { status: 'ok', database: 'ok' } })
     if (path === '/api/teams') return route.fulfill({ json: { season: SEASON, teams: TEAMS } })
     if (path === `/api/teams/${ROSTER.team.code}/roster`) return route.fulfill({ json: ROSTER })
+    // Real player API answers (see src/players/testProfiles.ts).
+    if (path === '/api/players/21') return route.fulfill({ json: foxProfile })
+    if (path === '/api/players/211') return route.fulfill({ json: kirkProfile })
     // Anything else is a test bug: a page asked for data we don't provide.
     return route.fulfill({ status: 404, json: { error: `no fixture for ${path}` } })
   })

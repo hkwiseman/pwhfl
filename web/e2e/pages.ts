@@ -59,6 +59,22 @@ export const PAGES: PageCase[] = [
     },
   },
   {
+    name: 'skater profile',
+    path: '/players/21',
+    ready: async (page) => {
+      await heading(page, 'Taylor Fox')
+      await expect(page.getByRole('table')).toBeVisible()
+    },
+  },
+  {
+    name: 'goalie profile',
+    path: '/players/211',
+    ready: async (page) => {
+      await heading(page, 'Raygan Kirk')
+      await expect(page.getByRole('table')).toBeVisible()
+    },
+  },
+  {
     name: 'style guide',
     path: '/style-guide',
     ready: (page) => heading(page, /style guide/i),

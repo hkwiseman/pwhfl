@@ -1,7 +1,7 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { route, seasonParam } from '../App'
 import { PlayerPage } from './PlayerPage'
@@ -44,11 +44,19 @@ describe('PlayerPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Taylor Fox' })).toBeInTheDocument()
     expect(screen.getByText('#27 · Forward · Minnesota Frost')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Minnesota Frost' })).toBeInTheDocument()
-    expect(document.title).toBe('Taylor Fox · PWHL Fantasy')
+    await waitFor(() => expect(document.title).toBe('Taylor Fox · PWHL Fantasy'))
 
     const totals = screen.getByRole('region', { name: '2025–26 fantasy' })
     expect(within(totals).getByText('44.2')).toBeInTheDocument()
     expect(within(totals).getByText('11.05')).toBeInTheDocument()
+
+    // Highlights, then the game log, then the full stat list (Kyle, 2026-12-13).
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent)).toEqual([
+      '2025–26 fantasy',
+      'Game log',
+      '2025–26 stats',
+    ])
+    expect(within(screen.getByRole('region', { name: '2025–26 stats' })).getByText('Faceoffs won').nextSibling).toHaveTextContent('21')
 
     // One season only, so no season pills.
     expect(screen.queryByRole('navigation', { name: 'Season' })).toBeNull()

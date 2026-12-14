@@ -153,8 +153,9 @@ function Profile({ body }: { body: PlayerBody }) {
         </Card>
       ) : (
         <>
-          {skater && <Totals title={`${label} fantasy`} card={skaterCard(skater.totals)} />}
-          {goalie && <Totals title={`${label} goalie fantasy`} card={goalieCard(goalie.totals)} />}
+          {/* FP, FP/G and GP first, then the game log, then every season stat. */}
+          {skater && <Highlights title={`${label} fantasy`} card={skaterCard(skater.totals)} />}
+          {goalie && <Highlights title={`${label} goalie fantasy`} card={goalieCard(goalie.totals)} />}
           {skater && (
             <Card title="Game log">
               <StatTable
@@ -179,14 +180,16 @@ function Profile({ body }: { body: PlayerBody }) {
               />
             </Card>
           )}
+          {skater && <SeasonStats title={`${label} stats`} card={skaterCard(skater.totals)} />}
+          {goalie && <SeasonStats title={`${label} goalie stats`} card={goalieCard(goalie.totals)} />}
         </>
       )}
     </>
   )
 }
 
-/** Season totals: the same numbers as her row on the leaders page. */
-function Totals({ title, card }: { title: string; card: PlayerCardData }) {
+/** FP, FP/G and GP: the same numbers as her row on the leaders page. */
+function Highlights({ title, card }: { title: string; card: PlayerCardData }) {
   return (
     <Card title={title}>
       <dl className="player-card__highlights player-totals__highlights">
@@ -197,6 +200,14 @@ function Totals({ title, card }: { title: string; card: PlayerCardData }) {
           </div>
         ))}
       </dl>
+    </Card>
+  )
+}
+
+/** Every counting stat for the season, below the game log. */
+function SeasonStats({ title, card }: { title: string; card: PlayerCardData }) {
+  return (
+    <Card title={title}>
       <dl className="player-totals__stats">
         {card.stats.map((item) => (
           <div key={item.label}>
