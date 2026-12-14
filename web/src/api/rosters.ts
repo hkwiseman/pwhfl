@@ -7,6 +7,8 @@
 // page uses it, so a changed or broken API shows up as a clear error
 // instead of as wrong names or numbers on screen.
 
+import { all, getJson, isId, isObj, isStr, type Result } from './http'
+
 export type ApiTeam = {
   code: string
   name: string
@@ -37,14 +39,9 @@ export type ApiStaff = { id: number; firstName: string; lastName: string; role: 
 export type TeamsBody = { season: number; teams: ApiTeam[] }
 export type RosterBody = { season: number; team: ApiTeam; players: ApiPlayer[]; staff: ApiStaff[] }
 
-export type Result<T> = { kind: 'ok'; data: T } | { kind: 'not-found' } | { kind: 'unreachable' } | { kind: 'invalid' }
 
 const POSITIONS = new Set(['F', 'D', 'C', 'LW', 'RW', 'LD', 'RD', 'G'])
 
-type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-const isStr = (v: unknown): v is string => typeof v === 'string'
-const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
 const isHand = (v: unknown): v is 'L' | 'R' | null => v === 'L' || v === 'R' || v === null
 
 /** True for a real calendar date written YYYY-MM-DD. */
@@ -80,18 +77,6 @@ export function parseStaff(v: unknown): ApiStaff | null {
   return { id, firstName, lastName, role }
 }
 
-/** Parses every item, or returns null if any item is bad. */
-function all<T>(v: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(v)) return null
-  const out: T[] = []
-  for (const item of v) {
-    const parsed = parse(item)
-    if (parsed === null) return null
-    out.push(parsed)
-  }
-  return out
-}
-
 export function parseTeams(body: unknown): TeamsBody | null {
   if (!isObj(body) || !isId(body.season)) return null
   const teams = all(body.teams, parseTeam)
@@ -105,38 +90,6 @@ export function parseRoster(body: unknown): RosterBody | null {
   const staff = all(body.staff, parseStaff)
   if (!team || !players || !staff) return null
   return { season: body.season, team, players, staff }
-}
-
-export const TIMEOUT_MS = 8_000
-
-/** GETs `url` and checks the body with `parse`. Shared by the other API clients. */
-export async function getJson<T>(
-  url: string,
-  parse: (body: unknown) => T | null,
-  signal: AbortSignal | undefined,
-  fetchFn: typeof fetch,
-): Promise<Result<T>> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
-  let res: Response
-  try {
-    res = await fetchFn(url, { signal: combined, headers: { Accept: 'application/json' } })
-  } catch (err) {
-    if (signal?.aborted) throw err
-    return { kind: 'unreachable' }
-  }
-  if (res.status === 404) return { kind: 'not-found' }
-  if (!res.ok) return { kind: 'unreachable' }
-  let body: unknown
-  try {
-    body = await res.json()
-  } catch (err) {
-    if (signal?.aborted) throw err
-    if (timeout.aborted) return { kind: 'unreachable' }
-    return { kind: 'invalid' }
-  }
-  const data = parse(body)
-  return data ? { kind: 'ok', data } : { kind: 'invalid' }
 }
 
 /** The newest imported season's teams. */

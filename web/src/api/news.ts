@@ -6,7 +6,7 @@
 // IDs must look like YouTube IDs, and anything else makes the response
 // invalid rather than partly shown.
 
-import { getJson, type Result } from './rosters'
+import { getJson, type Result } from './http'
 
 export type StoryKind = 'article' | 'highlight' | 'press' | 'video'
 

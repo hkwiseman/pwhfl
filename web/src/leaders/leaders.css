@@ -1,0 +1,10 @@
+/* Copyright 2026 Harrison Kyle Wiseman
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+
+/* Leaders page. Tables, pills and cards come from the shared styles. */
+
+/* The season and scoring, right under the page heading. */
+.page-intro {
+  margin-top: 0;
+  color: var(--color-text-muted);
+}
