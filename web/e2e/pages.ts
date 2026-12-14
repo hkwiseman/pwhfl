@@ -81,6 +81,14 @@ export const PAGES: PageCase[] = [
     },
   },
   {
+    name: 'news',
+    path: '/news',
+    ready: async (page) => {
+      await heading(page, 'News')
+      await expect(page.getByRole('article', { name: /Victoire edge Sceptres/ })).toBeVisible()
+    },
+  },
+  {
     name: 'style guide',
     path: '/style-guide',
     ready: (page) => heading(page, /style guide/i),
