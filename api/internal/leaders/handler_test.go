@@ -26,12 +26,9 @@ type fakeDB struct {
 }
 
 func (f *fakeDB) LatestGameSeason(context.Context) (int, error) { return f.latest, f.latestErr }
-func (f *fakeDB) SkaterLines(_ context.Context, season int) ([]store.SkaterLine, error) {
+func (f *fakeDB) SeasonLines(_ context.Context, season int) (store.SeasonLines, error) {
 	f.asked = season
-	return f.skaters, f.linesErr
-}
-func (f *fakeDB) GoalieLines(context.Context, int) ([]store.GoalieLine, error) {
-	return f.goalies, nil
+	return store.SeasonLines{Skaters: f.skaters, Goalies: f.goalies}, f.linesErr
 }
 
 func get(t *testing.T, db Reader, url string) *httptest.ResponseRecorder {
