@@ -59,6 +59,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/api/teams/MTL/roster", http.StatusNotFound},
 		{http.MethodGet, "/api/leaders", http.StatusNotFound},
 		{http.MethodPost, "/api/leaders", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/me", http.StatusServiceUnavailable}, // no Auth configured here
+		{http.MethodPost, "/api/me", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/players/21", http.StatusNotFound},
 		{http.MethodGet, "/api/players/abc", http.StatusBadRequest},
 		{http.MethodPost, "/api/players/21", http.StatusMethodNotAllowed},

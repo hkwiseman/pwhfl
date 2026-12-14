@@ -74,6 +74,7 @@ role, so the frontend code doesn't change.
 ├── api/                      Go API (standard library HTTP, no framework)
 │   ├── cmd/api/main.go       Entry point: config → database → migrations → HTTP server
 │   ├── internal/             Code only this module can import
+│   │   ├── auth/             Asks Kratos who is signed in; GET /api/me
 │   │   ├── config/           Reads settings from environment variables
 │   │   ├── db/               Postgres connection pool and migration runner
 │   │   ├── dbtest/           Gives each database test its own schema

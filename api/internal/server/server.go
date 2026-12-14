@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hkwiseman/pwhfl/api/internal/auth"
 	"github.com/hkwiseman/pwhfl/api/internal/health"
 	"github.com/hkwiseman/pwhfl/api/internal/leaders"
 	"github.com/hkwiseman/pwhfl/api/internal/players"
@@ -23,7 +24,10 @@ type Deps struct {
 	Rosters rosters.Reader
 	Leaders leaders.Reader
 	Players players.Reader
-	Logger  *slog.Logger
+	// Auth tells who is signed in. Nil means sign-in isn't configured, and
+	// routes that need it answer 503.
+	Auth   auth.Checker
+	Logger *slog.Logger
 }
 
 // NewRouter returns the API's routes. It uses the standard library's
@@ -35,5 +39,6 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/teams/{code}/roster", rosters.RosterHandler(d.Rosters, d.Logger))
 	mux.Handle("GET /api/leaders", leaders.Handler(d.Leaders, d.Logger))
 	mux.Handle("GET /api/players/{id}", players.Handler(d.Players, d.Logger))
+	mux.Handle("GET /api/me", auth.Require(d.Auth, d.Logger, auth.MeHandler(d.Logger)))
 	return mux
 }
