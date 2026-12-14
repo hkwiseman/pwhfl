@@ -29,6 +29,10 @@ func (emptyRosters) Roster(context.Context, int, string) (store.TeamRoster, erro
 	return store.TeamRoster{}, store.ErrNotFound
 }
 
+type noNews struct{}
+
+func (noNews) News(context.Context, store.NewsQuery) ([]store.NewsStory, error) { return nil, nil }
+
 // noGames has no saved games.
 type noGames struct{}
 
@@ -45,7 +49,7 @@ func (noPlayers) PlayerProfile(context.Context, int, int) (store.PlayerProfile, 
 }
 
 func TestRoutes(t *testing.T) {
-	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Leaders: noGames{}, Players: noPlayers{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	router := NewRouter(Deps{DB: okDB{}, Rosters: emptyRosters{}, Leaders: noGames{}, News: noNews{}, Players: noPlayers{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 
 	tests := []struct {
 		method, path string
@@ -57,6 +61,8 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, "/api/teams", http.StatusOK},
 		{http.MethodPost, "/api/teams", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/teams/MTL/roster", http.StatusNotFound},
+		{http.MethodGet, "/api/news", http.StatusOK},
+		{http.MethodPost, "/api/news", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/leaders", http.StatusNotFound},
 		{http.MethodPost, "/api/leaders", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/players/21", http.StatusNotFound},

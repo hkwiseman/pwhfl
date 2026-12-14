@@ -253,3 +253,114 @@ func (st *Store) SetNewsTeasers(ctx context.Context, slug string, allowed bool) 
 	}
 	return tx.Commit(ctx)
 }
+
+// NewsQuery filters the news list. Zero values mean no filter.
+type NewsQuery struct {
+	TeamCode string // only stories tagged with this team ("MTL")
+	PlayerID int    // only stories tagged with this player
+	Videos   *bool  // true: videos only; false: articles only
+	// Before and BeforeID page through the list: only stories older than
+	// the story with this time and ID (ties on time break by ID).
+	Before   *time.Time
+	BeforeID int64
+	Limit    int // at most this many (1-50)
+}
+
+// NewsStory is a story or video to show, with its source and tags.
+type NewsStory struct {
+	ID          int64
+	Title       string
+	URL         string
+	Teaser      string // empty unless the source allows teasers
+	Kind        string
+	PublishedAt time.Time
+	VideoID     string
+	SourceName  string
+	SourceHome  string
+	Players     []Player // ID, FirstName, LastName only
+	Teams       []Team   // ID, Code, Name only
+}
+
+// News lists stories from enabled sources only, newest first.
+func (st *Store) News(ctx context.Context, q NewsQuery) ([]NewsStory, error) {
+	if q.Limit < 1 || q.Limit > 50 {
+		return nil, fmt.Errorf("news limit must be 1-50, got %d", q.Limit)
+	}
+	rows, err := st.pool.Query(ctx, `
+		SELECT i.id, i.title, i.url, CASE WHEN s.teasers_allowed THEN coalesce(i.teaser, '') ELSE '' END,
+		       i.kind, i.published_at, coalesce(i.video_id, ''), s.name, s.home_url
+		FROM news_items i JOIN news_sources s ON s.id = i.source_id
+		WHERE s.enabled
+		  AND ($1 = '' OR EXISTS (SELECT 1 FROM news_item_teams nt JOIN teams t ON t.id = nt.team_id
+		                          WHERE nt.item_id = i.id AND t.code = upper($1)))
+		  AND ($2 = 0 OR EXISTS (SELECT 1 FROM news_item_players np WHERE np.item_id = i.id AND np.player_id = $2))
+		  AND ($3::boolean IS NULL OR (i.video_id IS NOT NULL) = $3)
+		  AND ($4::timestamptz IS NULL OR (i.published_at, i.id) < ($4, $6))
+		ORDER BY i.published_at DESC, i.id DESC
+		LIMIT $5`, q.TeamCode, q.PlayerID, q.Videos, q.Before, q.Limit, q.BeforeID)
+	if err != nil {
+		return nil, fmt.Errorf("listing news: %w", err)
+	}
+	var out []NewsStory
+	index := map[int64]int{}
+	for rows.Next() {
+		var s NewsStory
+		if err := rows.Scan(&s.ID, &s.Title, &s.URL, &s.Teaser, &s.Kind, &s.PublishedAt, &s.VideoID,
+			&s.SourceName, &s.SourceHome); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("reading news: %w", err)
+		}
+		index[s.ID] = len(out)
+		out = append(out, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	ids := make([]int64, 0, len(out))
+	for _, s := range out {
+		ids = append(ids, s.ID)
+	}
+
+	rows, err = st.pool.Query(ctx, `
+		SELECT np.item_id, p.id, p.first_name, p.last_name
+		FROM news_item_players np JOIN players p ON p.id = np.player_id
+		WHERE np.item_id = ANY($1) ORDER BY p.last_name, p.first_name`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing news players: %w", err)
+	}
+	for rows.Next() {
+		var item int64
+		var p Player
+		if err := rows.Scan(&item, &p.ID, &p.FirstName, &p.LastName); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[index[item]].Players = append(out[index[item]].Players, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	rows, err = st.pool.Query(ctx, `
+		SELECT nt.item_id, t.id, t.code, t.name
+		FROM news_item_teams nt JOIN teams t ON t.id = nt.team_id
+		WHERE nt.item_id = ANY($1) ORDER BY t.name`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing news teams: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item int64
+		var t Team
+		if err := rows.Scan(&item, &t.ID, &t.Code, &t.Name); err != nil {
+			return nil, err
+		}
+		out[index[item]].Teams = append(out[index[item]].Teams, t)
+	}
+	return out, rows.Err()
+}
