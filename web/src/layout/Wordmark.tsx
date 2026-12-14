@@ -31,12 +31,36 @@ const FLAKES = [
 
 const WORD = 'Fantasy'
 
+/** sessionStorage key set once the logo has played in this browser tab. */
+const PLAYED_KEY = 'pwhfl:wordmark-played'
+
+/** Decided once per page load, so re-renders (and StrictMode) agree. */
+let playOnLoad: boolean | undefined
+
+/**
+ * True only on the first page of a visit (one browser tab session). Every
+ * tab in the site is a full page load, so without this the logo would replay
+ * each time someone changes tabs. If storage is blocked, it plays every time.
+ */
+function isFirstPageOfVisit(): boolean {
+  if (playOnLoad === undefined) {
+    try {
+      playOnLoad = sessionStorage.getItem(PLAYED_KEY) === null
+      sessionStorage.setItem(PLAYED_KEY, '1')
+    } catch {
+      playOnLoad = true
+    }
+  }
+  return playOnLoad
+}
+
 /**
  * Header logo: "PWHL", an ice crystal, and "Fantasy" with snow on it.
  *
- * On load (and again on hover or keyboard focus) the crystal draws itself in
- * and turns, flakes fall, and snow builds up on the upward-facing edges of the
- * letters. With Reduce Motion on, only the finished, snowy logo shows.
+ * On the first page of a visit (and again on hover or keyboard focus) the
+ * crystal draws itself in and turns, flakes fall, and snow builds up on the
+ * upward-facing edges of the letters. Later pages in the same visit show the
+ * finished logo. With Reduce Motion on, only the finished, snowy logo shows.
  *
  * "Fantasy" stays real text (made transparent) so it keeps its place on the
  * line, can be selected, and gives the link its name. The colored letters and
@@ -58,7 +82,7 @@ export function Wordmark() {
   return (
     <a
       ref={linkRef}
-      className="site-header__brand wordmark wordmark--play"
+      className={`site-header__brand wordmark${isFirstPageOfVisit() ? ' wordmark--play' : ''}`}
       href="/"
       onMouseEnter={replay}
       onFocus={replay}

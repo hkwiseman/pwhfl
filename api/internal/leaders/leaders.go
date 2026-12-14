@@ -94,20 +94,7 @@ func Skaters(s scoring.Settings, lines []store.SkaterLine) []Skater {
 		if l.Goals >= 3 {
 			k.HatTricks++
 		}
-		k.Points += s.SkaterPoints(scoring.SkaterLine{
-			Defender:           scoring.IsDefender(l.Position),
-			Goals:              l.Goals,
-			Assists:            l.Assists,
-			PowerPlayGoals:     l.PowerPlayGoals,
-			PowerPlayAssists:   l.PowerPlayAssists,
-			ShortHandedGoals:   l.ShortHandedGoals,
-			ShortHandedAssists: l.ShortHandedAssists,
-			Shots:              l.Shots,
-			BlockedShots:       l.BlockedShots,
-			Hits:               l.Hits,
-			FaceoffWins:        l.FaceoffWins,
-			PenaltyMinutes:     l.PenaltyMinutes,
-		})
+		k.Points += SkaterGamePoints(s, l)
 	}
 	teams := teamsInOrder(lines, func(l store.SkaterLine) (int, int64, int, string) {
 		return l.PlayerID, l.StartAt.Unix(), l.GameID, l.TeamCode
@@ -154,15 +141,7 @@ func Goalies(s scoring.Settings, lines []store.GoalieLine) []Goalie {
 		g.Goals += l.Goals
 		g.Assists += l.Assists
 		g.PenaltyMinutes += l.PenaltyMinutes
-		g.Points += s.GoaliePoints(scoring.GoalieLine{
-			Decision:       l.Decision,
-			Saves:          l.Saves,
-			GoalsAgainst:   l.GoalsAgainst,
-			Shutout:        l.Shutout,
-			Goals:          l.Goals,
-			Assists:        l.Assists,
-			PenaltyMinutes: l.PenaltyMinutes,
-		})
+		g.Points += GoalieGamePoints(s, l)
 	}
 	teams := teamsInOrder(lines, func(l store.GoalieLine) (int, int64, int, string) {
 		return l.PlayerID, l.StartAt.Unix(), l.GameID, l.TeamCode
@@ -177,6 +156,38 @@ func Goalies(s scoring.Settings, lines []store.GoalieLine) []Goalie {
 		return byPoints(a.Points, b.Points, a.PointsPerGame, b.PointsPerGame, a.LastName, b.LastName, a.ID, b.ID)
 	})
 	return out
+}
+
+// SkaterGamePoints scores one saved skater game. The defender shot bonus
+// follows the position listed for that game.
+func SkaterGamePoints(s scoring.Settings, l store.SkaterLine) scoring.Points {
+	return s.SkaterPoints(scoring.SkaterLine{
+		Defender:           scoring.IsDefender(l.Position),
+		Goals:              l.Goals,
+		Assists:            l.Assists,
+		PowerPlayGoals:     l.PowerPlayGoals,
+		PowerPlayAssists:   l.PowerPlayAssists,
+		ShortHandedGoals:   l.ShortHandedGoals,
+		ShortHandedAssists: l.ShortHandedAssists,
+		Shots:              l.Shots,
+		BlockedShots:       l.BlockedShots,
+		Hits:               l.Hits,
+		FaceoffWins:        l.FaceoffWins,
+		PenaltyMinutes:     l.PenaltyMinutes,
+	})
+}
+
+// GoalieGamePoints scores one saved goalie game.
+func GoalieGamePoints(s scoring.Settings, l store.GoalieLine) scoring.Points {
+	return s.GoaliePoints(scoring.GoalieLine{
+		Decision:       l.Decision,
+		Saves:          l.Saves,
+		GoalsAgainst:   l.GoalsAgainst,
+		Shutout:        l.Shutout,
+		Goals:          l.Goals,
+		Assists:        l.Assists,
+		PenaltyMinutes: l.PenaltyMinutes,
+	})
 }
 
 // PerGame divides total by games, rounding half away from zero to the
