@@ -68,7 +68,7 @@ func NewKratos(baseURL string, client *http.Client) (*Kratos, error) {
 
 // whoamiResponse is the part of Kratos's session object we read.
 type whoamiResponse struct {
-	Active   bool `json:"active"`
+	Active   *bool `json:"active"` // nil means the answer wasn't a session
 	Identity struct {
 		ID     string `json:"id"`
 		State  string `json:"state"`
@@ -125,7 +125,10 @@ func (k *Kratos) Identify(ctx context.Context, r *http.Request) (*Identity, erro
 	if err := json.Unmarshal(body, &s); err != nil {
 		return nil, fmt.Errorf("decoding whoami response: %w", err)
 	}
-	if !s.Active {
+	if s.Active == nil {
+		return nil, errors.New("kratos whoami answer has no active field")
+	}
+	if !*s.Active {
 		return nil, nil
 	}
 	if s.Identity.State != "" && s.Identity.State != "active" {
