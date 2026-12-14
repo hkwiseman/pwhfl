@@ -25,3 +25,7 @@ Thumbs.db
 # Playwright output
 /web/test-results/
 /web/playwright-report/
+
+# Python bytecode (from running kratos/smoke_test.py)
+__pycache__/
+*.pyc
