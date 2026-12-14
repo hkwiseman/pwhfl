@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic Atom feed. Not real articles. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Hockey Blog</title>
+  <entry>
+    <title type="html">Frost &amp;amp; Fleet split weekend series</title>
+    <link rel="self" href="https://example.com/feed/entry/1"/>
+    <link rel="alternate" href="https://example.com/2026/12/frost-fleet?fbclid=abc123&amp;id=7"/>
+    <published>2026-12-12T20:15:00-06:00</published>
+    <summary>Minnesota won Friday, Boston answered Sunday.</summary>
+  </entry>
+  <entry>
+    <title>Updated only</title>
+    <link href="https://example.com/2026/12/updated"/>
+    <updated>2026-12-10T12:00:00Z</updated>
+  </entry>
+</feed>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic feed shaped like the PWHL site's RSS (title, UTM link, date, short excerpt). Not real articles. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>PWHL</title>
+    <link>https://www.thepwhl.com</link>
+    <item>
+      <title>Montr&#233;al Victoire Sign Forward to a Three-Year Deal</title>
+      <link>https://www.thepwhl.com/en/news/2026/december/12/victoire-sign-forward?utm_source=rss&amp;utm_medium=feed&amp;page=2#top</link>
+      <pubDate>Sat, 12 Dec 2026 15:30:00 -0500</pubDate>
+      <description>&lt;p&gt;The Victoire announced today that they have signed a forward to a three-year contract&amp;nbsp;through 2029.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title><![CDATA[PWHL Announces 2026&ndash;27 Officiating Team]]></title>
+      <link>https://www.thepwhl.com/en/news/officials</link>
+      <dc:date>2026-12-11T09:00:00Z</dc:date>
+      <description><![CDATA[<p>The league named its officials for the season. <script>alert(1)</script>Read more about the <a href="https://www.thepwhl.com">crew</a> here.</p>]]></description>
+    </item>
+    <item>
+      <title>Item with an http link</title>
+      <link>http://www.thepwhl.com/en/news/insecure</link>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Item with a script link</title>
+      <link>javascript:alert(document.cookie)</link>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Item with no date</title>
+      <link>https://www.thepwhl.com/en/news/no-date</link>
+    </item>
+    <item>
+      <title>   </title>
+      <link>https://www.thepwhl.com/en/news/no-title</link>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Link only in guid</title>
+      <guid isPermaLink="true">https://www.thepwhl.com/en/news/guid-only</guid>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

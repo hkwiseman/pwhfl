@@ -13,6 +13,7 @@
 //	api import-games -season 8      # load every final game's box score (rosters first)
 //	api verify-games -season 8      # compare the saved games with the feed's season totals
 //	api import-schedule -season 11  # load every game on the schedule, played or not (rosters first)
+//	api fetch-news                  # read every enabled news feed once
 //
 // For a past season with mid-season moves, run import-rosters, then
 // import-games, then import-rosters again: players the feed lists on two
@@ -40,6 +41,7 @@ import (
 	"github.com/hkwiseman/pwhfl/api/internal/db"
 	"github.com/hkwiseman/pwhfl/api/internal/feed"
 	"github.com/hkwiseman/pwhfl/api/internal/importer"
+	"github.com/hkwiseman/pwhfl/api/internal/news"
 	"github.com/hkwiseman/pwhfl/api/internal/server"
 	"github.com/hkwiseman/pwhfl/api/internal/store"
 	"github.com/hkwiseman/pwhfl/api/migrations"
@@ -63,8 +65,10 @@ func main() {
 		err = verifyGames(ctx, logger, os.Args[2:])
 	case os.Args[1] == "import-schedule":
 		err = importSchedule(ctx, logger, os.Args[2:])
+	case os.Args[1] == "fetch-news":
+		err = fetchNews(ctx, logger, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (try: import-rosters, import-games, verify-games, import-schedule, fetch-news)", os.Args[1])
 	}
 	stop()
 	if err != nil {
@@ -311,6 +315,25 @@ func logChanges(logger *slog.Logger, c store.Changes) {
 	for _, p := range c.Added {
 		logger.Info("player added", "id", p.ID, "name", p.Name, "to", p.To)
 	}
+}
+
+// fetchNews reads every enabled news feed once and saves new items.
+// Sources that are switched off are never contacted.
+func fetchNews(ctx context.Context, logger *slog.Logger, args []string) error {
+	if len(args) > 0 {
+		return errors.New("usage: api fetch-news")
+	}
+	_, pool, err := connect(ctx, logger, true)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	sum, err := news.FetchAll(ctx, store.New(pool), news.Fetcher{}, logger)
+	if err != nil {
+		return fmt.Errorf("fetching news: %w", err)
+	}
+	logger.Info("news fetch done", "sources", sum.Sources, "failed", sum.Failed, "added", sum.Added)
+	return nil
 }
 
 // serve runs the HTTP API until ctx is cancelled.
