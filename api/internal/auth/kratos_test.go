@@ -126,6 +126,8 @@ func TestIdentifyErrors(t *testing.T) {
 		{"unexpected redirect", http.StatusFound, ``},
 		{"not JSON", http.StatusOK, `<html>proxy error</html>`},
 		{"active but no identity", http.StatusOK, `{"active":true,"identity":{}}`},
+		{"empty object", http.StatusOK, `{}`},
+		{"null", http.StatusOK, `null`},
 		{"too large", http.StatusOK, `{"active":true,"x":"` + strings.Repeat("a", maxWhoamiBytes) + `"}`},
 	}
 	for _, tc := range tests {
