@@ -89,8 +89,9 @@
   margin-bottom: var(--space-3);
 }
 
-/* .btn sets display, so match its weight plus one class. */
-@media (min-width: 768px) {
+/* .btn sets display, so match its weight plus one class. Same breakpoint
+ * as .wide-only in tables.css, so the toggle shows whenever columns hide. */
+@media (min-width: 48rem) {
   .btn.game-log__toggle {
     display: none;
   }
