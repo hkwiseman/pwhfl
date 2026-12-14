@@ -36,6 +36,11 @@ func TestFetchAll(t *testing.T) {
 	if err := st.EnableNewsSource(ctx, "pwhl", "test"); err != nil {
 		t.Fatal(err)
 	}
+	// The first headline names the Montréal Victoire.
+	if _, err := pool.Exec(ctx, `INSERT INTO teams (id, code, name, city, nickname)
+		VALUES (3, 'MTL', 'Montréal Victoire', 'Montréal', 'Victoire'), (6, 'TOR', 'Toronto Sceptres', 'Toronto', 'Sceptres')`); err != nil {
+		t.Fatal(err)
+	}
 
 	sum, err := FetchAll(ctx, st, f, logger)
 	if err != nil {
@@ -51,6 +56,14 @@ func TestFetchAll(t *testing.T) {
 	}
 	if n != 3 || teasers != 0 {
 		t.Errorf("saved %d items with %d teasers, want 3 with none (teasers not allowed)", n, teasers)
+	}
+	var taggedURL string
+	var teamID int
+	if err := pool.QueryRow(ctx, `SELECT i.url, t.team_id FROM news_item_teams t JOIN news_items i ON i.id = t.item_id`).Scan(&taggedURL, &teamID); err != nil {
+		t.Fatalf("want exactly one team tag: %v", err)
+	}
+	if teamID != 3 || taggedURL != "https://www.thepwhl.com/en/news/2026/december/12/victoire-sign-forward?page=2" {
+		t.Errorf("tagged %s with team %d, want the Victoire signing with 3", taggedURL, teamID)
 	}
 	src := source(t, st, "pwhl")
 	if src.ETag != `"v1"` || src.LastFetchedAt == nil || src.LastError != "" {

@@ -109,6 +109,8 @@ type NewsItem struct {
 	Kind        string // "article", "highlight", "press" or "video"
 	PublishedAt time.Time
 	VideoID     string
+	PlayerIDs   []int // players named in it
+	TeamIDs     []int // teams named in it
 }
 
 // SaveNewsItems adds items from one source. An item whose link is already
@@ -139,6 +141,9 @@ func (st *Store) SaveNewsItems(ctx context.Context, sourceID int, items []NewsIt
 		if inserted {
 			added++
 		}
+		if err := replaceTags(ctx, tx, it); err != nil {
+			return 0, err
+		}
 	}
 	return added, tx.Commit(ctx)
 }
@@ -162,4 +167,64 @@ func (st *Store) RecordNewsFetch(ctx context.Context, sourceID int, etag, lastMo
 		return fmt.Errorf("recording news fetch: %w", err)
 	}
 	return nil
+}
+
+// replaceTags sets the players and teams of the saved item with it.URL to
+// exactly it.PlayerIDs and it.TeamIDs. IDs not in the players or teams
+// tables are ignored.
+func replaceTags(ctx context.Context, tx pgx.Tx, it NewsItem) error {
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM news_item_players WHERE item_id = (SELECT id FROM news_items WHERE url = $1)`, it.URL); err != nil {
+		return fmt.Errorf("clearing player tags: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM news_item_teams WHERE item_id = (SELECT id FROM news_items WHERE url = $1)`, it.URL); err != nil {
+		return fmt.Errorf("clearing team tags: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO news_item_players (item_id, player_id)
+		SELECT i.id, p.id FROM news_items i JOIN players p ON p.id = ANY($2::int[])
+		WHERE i.url = $1`, it.URL, it.PlayerIDs); err != nil {
+		return fmt.Errorf("tagging players: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO news_item_teams (item_id, team_id)
+		SELECT i.id, t.id FROM news_items i JOIN teams t ON t.id = ANY($2::int[])
+		WHERE i.url = $1`, it.URL, it.TeamIDs); err != nil {
+		return fmt.Errorf("tagging teams: %w", err)
+	}
+	return nil
+}
+
+// TagNames lists every player and team, for finding them in stories.
+func (st *Store) TagNames(ctx context.Context) (players []Player, teams []Team, err error) {
+	rows, err := st.pool.Query(ctx, `SELECT id, first_name, last_name FROM players ORDER BY id`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing players: %w", err)
+	}
+	for rows.Next() {
+		var p Player
+		if err := rows.Scan(&p.ID, &p.FirstName, &p.LastName); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		players = append(players, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	rows, err = st.pool.Query(ctx, `SELECT id, code, name, nickname FROM teams ORDER BY id`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing teams: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t Team
+		if err := rows.Scan(&t.ID, &t.Code, &t.Name, &t.Nickname); err != nil {
+			return nil, nil, err
+		}
+		teams = append(teams, t)
+	}
+	return players, teams, rows.Err()
 }
