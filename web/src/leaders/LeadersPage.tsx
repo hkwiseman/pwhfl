@@ -128,9 +128,11 @@ export function LeadersPage({ view: initialView }: { view: LeadersView }) {
       />
       {leaders.kind !== 'ok' && leaders.kind !== 'loading' && <Status load={leaders} what={`the ${LAST_SEASON.label} leaders`} />}
       {leaders.kind === 'loading' && <p role="status" className="visually-hidden">Loading the leaders…</p>}
+      {/* Keyed by view, so switching starts a fresh table (default sort,
+          no stale sort announcement) as a page load did. */}
       {(leaders.kind === 'ok' || leaders.kind === 'loading') &&
         (skaters ? (
-          <Card title="Skaters">
+          <Card key="skaters" title="Skaters">
             <StatTable
               caption={`${LAST_SEASON.label} skaters by fantasy points. Column headers sort the table; select a player for full stats.`}
               columns={skaterColumns}
@@ -146,7 +148,7 @@ export function LeadersPage({ view: initialView }: { view: LeadersView }) {
             />
           </Card>
         ) : (
-          <Card title="Goalies">
+          <Card key="goalies" title="Goalies">
             <StatTable
               caption={`${LAST_SEASON.label} goalies by fantasy points. Column headers sort the table; select a player for full stats.`}
               columns={goalieColumns}

@@ -166,4 +166,20 @@ describe('LeadersPage', () => {
     expect(window.location.pathname).toBe('/leaders')
     expect(screen.getByRole('table', { name: /skaters/ })).toBeInTheDocument()
   })
+
+  it('starts each view with a fresh table, sorted by fantasy points', async () => {
+    mockApi()
+    window.history.replaceState(null, '', '/leaders')
+    render(<LeadersPage view="skaters" />)
+    const skaters = await screen.findByRole('table', { name: /skaters/ })
+    await within(skaters).findByText('Kelly Pannek')
+    fireEvent.click(within(skaters).getByRole('button', { name: 'G' })) // goals: skaters only
+    expect(screen.getByText(/Sorted by Goals/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Goalies' }))
+    const goalies = screen.getByRole('table', { name: /goalies/ })
+    expect(within(goalies).getByRole('columnheader', { name: 'FP' })).toHaveAttribute('aria-sort', 'descending')
+    expect(names(goalies)).toEqual(['Aerin Frankel', 'Ann-Renée Desbiens'])
+    expect(screen.queryByText(/Sorted by Goals/)).not.toBeInTheDocument()
+  })
 })
