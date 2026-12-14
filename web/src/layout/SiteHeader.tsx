@@ -1,6 +1,7 @@
 // Copyright 2026 Harrison Kyle Wiseman
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+import { HeaderAccount } from '../auth/HeaderAccount'
 import { ThemeToggle } from '../theme/ThemeToggle'
 import { isCurrent, SECTIONS } from './sections'
 import { Wordmark } from './Wordmark'
@@ -29,9 +30,7 @@ export function SiteHeader({ pathname }: { pathname: string }) {
       </nav>
       <div className="site-header__end">
         <ThemeToggle />
-        <a className="site-header__signin" href="/sign-in">
-          Sign in
-        </a>
+        <HeaderAccount />
       </div>
     </header>
   )

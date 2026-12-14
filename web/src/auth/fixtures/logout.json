@@ -1,0 +1,4 @@
+{
+  "logout_url": "http://localhost:5173/auth/self-service/logout?token=ory_lo_test",
+  "logout_token": "ory_lo_test"
+}
