@@ -107,14 +107,14 @@ def main(kratos, mailpit=None, breach_check=True, require_breach_check=False):
 
     email = f"smoke-{secrets.token_hex(6)}@example.com"
     url = kratos + "/self-service/registration?flow=" + reg["id"]
-    if breach_check and require_breach_check and not hibp_reachable():
-        check(False, "Have I Been Pwned is reachable, so the breached-password check can run")
-        breach_check = False
     if breach_check and not hibp_reachable():
         # Kratos lets sign-up through when the service is down (by design,
         # ignore_network_errors), so the check below would fail for a reason
-        # that isn't ours. Say so loudly instead of failing.
-        print("skip a breached password is refused (Have I Been Pwned is unreachable from here)")
+        # that isn't ours. Say so loudly, or fail if the check is required.
+        if require_breach_check:
+            check(False, "Have I Been Pwned is reachable, so the breached-password check can run")
+        else:
+            print("skip a breached password is refused (Have I Been Pwned is unreachable from here)")
         breach_check = False
     if breach_check:
         status, resp = call("POST", url, {"method": "password", "password": "password123",
