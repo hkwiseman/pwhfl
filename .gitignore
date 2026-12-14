@@ -23,6 +23,10 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Playwright output
+/web/test-results/
+/web/playwright-report/
+
 # Server-side deploy files (deploy/deploy.sh)
 .deploy-history
 .deploy-test-ca.crt

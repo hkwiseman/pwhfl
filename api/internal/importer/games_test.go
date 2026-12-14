@@ -367,7 +367,7 @@ func TestRosterCorrectionKeepsGames(t *testing.T) {
 	if _, err := Games(ctx, savedGamesFeed{client}, st, 8, quietLogger()); err != nil {
 		t.Fatal(err)
 	}
-	season, err := FetchRosters(ctx, client, 8, quietLogger())
+	season, err := FetchRosters(ctx, client, 8, Placement{}, quietLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,4 +456,31 @@ func eq[T comparable](t *testing.T, what string, got, want T) {
 	if got != want {
 		t.Errorf("%s: got %v, want %v", what, got, want)
 	}
+}
+
+// LastGameTeams, read from the 7 saved games: Desbiens (28) last played
+// for MTL (3), Kirk (211) for TOR (6), and every player who played has an
+// entry (107 skaters and 8 goalies).
+func TestLastGameTeams(t *testing.T) {
+	pool := dbtest.New(t)
+	client, _ := savedSeasonFeed(t, "s8")
+	ctx := context.Background()
+	st := store.New(pool)
+	empty, err := st.LastGameTeams(ctx, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "before any games", len(empty), 0)
+	if _, err := Rosters(ctx, client, st, 8, Options{}, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Games(ctx, savedGamesFeed{client}, st, 8, quietLogger()); err != nil {
+		t.Fatal(err)
+	}
+	last, err := st.LastGameTeams(ctx, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "players", len(last), 115)
+	eq(t, "Desbiens, Kirk", [2]int{last[28], last[211]}, [2]int{3, 6})
 }
