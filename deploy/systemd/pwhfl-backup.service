@@ -1,0 +1,13 @@
+# Runs deploy/backup.sh once. Started each night by pwhfl-backup.timer.
+# Install: see "Backups" in README.md.
+[Unit]
+Description=PWHL Fantasy database backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/pwhfl
+Environment=BACKUP_DIR=/var/backups/pwhfl
+ExecStart=/srv/pwhfl/deploy/backup.sh

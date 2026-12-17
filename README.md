@@ -64,7 +64,12 @@ The browser only ever talks to the web server. Vite forwards anything under
 ├── LICENSE                 PolyForm Noncommercial 1.0.0
 ├── scripts/
 │   ├── check-license.sh      License text and source header check
-│   └── smoke-prod.sh         Starts the production stack locally and checks it
+│   ├── smoke-prod.sh         Starts the production stack locally and checks it
+│   └── test-backup.sh        Backs up, wipes and restores; checks nothing changed
+├── deploy/
+│   ├── backup.sh             Nightly database backup (run on the server)
+│   ├── restore.sh            Restores a backup folder
+│   └── systemd/              Timer that runs backup.sh each night
 ├── .github/
 │   ├── workflows/ci.yml      CI run on every pull request
 │   └── dependabot.yml        Weekly dependency update PRs
@@ -322,6 +327,44 @@ That builds the images, starts the stack under a separate project name
 with `SITE_ADDRESS=localhost` (Caddy uses its own local certificate), runs
 the checks CI runs, and removes everything afterwards.
 
+### Backups
+
+`deploy/backup.sh` saves every database in the production Postgres (the
+app's and, later, the sign-in service's) to a dated folder under
+`/var/backups/pwhfl`: a compressed `pg_dump` per database, the roles, and a
+`SHA256SUMS` file. Each dump is read back before the folder is kept, and
+folders older than 14 days are deleted. Backup files are readable only by
+their owner.
+
+A systemd timer runs it each night at 3:30 AM Pacific. On the server:
+
+```sh
+sudo cp deploy/systemd/pwhfl-backup.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pwhfl-backup.timer
+systemctl list-timers pwhfl-backup.timer   # shows the next run
+```
+
+To restore (this **replaces** the current data, and asks you to type
+`restore` first):
+
+```sh
+deploy/restore.sh /var/backups/pwhfl/2026-12-13T1030Z          # all databases
+deploy/restore.sh /var/backups/pwhfl/2026-12-13T1030Z pwhfl    # just the app's
+```
+
+It refuses a backup whose checksums don't match, stops the API while it
+works, and starts it again afterwards.
+
+`scripts/test-backup.sh` proves the two scripts round-trip exactly: it
+fingerprints every table (row count plus an MD5 of every row), backs up,
+deletes the database volume, restores into a fresh Postgres, and compares.
+CI runs it on every pull request.
+
+These backups live on the same server as the database, so they protect
+against mistakes and bad imports, not against losing the server. An
+offsite copy is still to come.
+
 ## CI
 
 Every pull request runs these jobs (see `.github/workflows/ci.yml`):
@@ -339,8 +382,9 @@ Every pull request runs these jobs (see `.github/workflows/ci.yml`):
   pinned Playwright container image; bump its tag together with
   `@playwright/test`.
 - **Docker images build:** makes sure both Dockerfiles still build.
-- **Production stack:** checks `web/Caddyfile` is formatted (`caddy fmt`) and runs
-  `scripts/smoke-prod.sh` (see [Production stack](#production-stack)).
+- **Production stack:** checks `web/Caddyfile` is formatted (`caddy fmt`), runs
+  `scripts/smoke-prod.sh` (see [Production stack](#production-stack)) and
+  `scripts/test-backup.sh` (see [Backups](#backups)).
 - **License headers:** runs `scripts/check-license.sh` (see [License](#license)).
 
 ## Dependency rules
